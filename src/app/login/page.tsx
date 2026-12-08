@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 export default function LoginPage() {
   const [isSignup, setIsSignup] = useState(false);
@@ -74,12 +75,15 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FFF9F3] flex items-center justify-center px-5 py-10">
-      <div className="w-full max-w-5xl grid md:grid-cols-2 bg-white rounded-3xl overflow-hidden shadow-xl border border-[#E8D9E5]">
+    <main className="min-h-screen bg-[var(--bg-page-alt)] flex items-center justify-center px-5 py-10 transition-colors duration-300">
+      <div className="w-full max-w-5xl grid md:grid-cols-2 bg-[var(--bg-card)] rounded-3xl overflow-hidden shadow-xl border border-[var(--border-soft)]">
         {/* LEFT PANEL */}
-        <div className="bg-[#542F62] text-white p-10 md:p-14 flex flex-col justify-between">
+        <div
+          className="text-white p-10 md:p-14 flex flex-col justify-between"
+          style={{ background: "var(--hero-gradient)" }}
+        >
           <Link href="/" className="text-3xl font-black">
-            Share<span className="text-[#E6A5D0]">Shelf.</span>
+            Share<span style={{ color: "var(--text-hero-highlight)" }}>Shelf.</span>
           </Link>
 
           <div className="my-12">
@@ -93,36 +97,40 @@ export default function LoginPage() {
               Grow together.
             </h1>
 
-            <p className="text-[#F1DFEF] mt-6 text-lg leading-relaxed">
+            <p className="text-white/90 mt-6 text-lg leading-relaxed">
               A campus community where useful things find new hands.
               Borrow, lend, exchange and discover what your campus has to offer.
             </p>
           </div>
 
-          <p className="text-sm text-[#EBD9EC]">
+          <p className="text-sm text-white/85">
             Built for students, powered by sharing.
           </p>
         </div>
 
         {/* RIGHT PANEL */}
         <div className="p-8 md:p-12">
-          <Link
-            href="/"
-            className="text-sm font-semibold text-[#542F62] hover:text-[#8B5D91]"
-          >
-            ← Back to home
-          </Link>
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href="/"
+              className="text-sm font-semibold text-[var(--text-main)] hover:text-[var(--accent-highlight)]"
+            >
+              ← Back to home
+            </Link>
+
+            <ThemeSwitcher />
+          </div>
 
           <div className="mt-8">
-            <p className="text-sm font-bold text-[#8B5D91] uppercase tracking-wider">
+            <p className="text-sm font-bold text-[var(--text-accent)] uppercase tracking-wider">
               Welcome to ShareShelf
             </p>
 
-            <h2 className="text-3xl font-black text-[#542F62] mt-2">
+            <h2 className="text-3xl font-black text-[var(--text-main)] mt-2">
               {isSignup ? "Create your account" : "Welcome back"}
             </h2>
 
-            <p className="text-[#756879] mt-2">
+            <p className="text-[var(--text-muted)] mt-2">
               {isSignup
                 ? "Join your campus sharing community across any device."
                 : "Log in to continue to your campus community."}
@@ -132,7 +140,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             {isSignup && (
               <div>
-                <label className="block text-sm font-bold text-[#35283A] mb-2">
+                <label className="block text-sm font-bold text-[var(--text-strong)] mb-2">
                   Full Name
                 </label>
 
@@ -142,13 +150,13 @@ export default function LoginPage() {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Enter your name"
                   required
-                  className="w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10"
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-highlight)]"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-bold text-[#35283A] mb-2">
+              <label className="block text-sm font-bold text-[var(--text-strong)] mb-2">
                 Email Address
               </label>
 
@@ -158,12 +166,12 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@campus.edu"
                 required
-                className="w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10"
+                className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-highlight)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-[#35283A] mb-2">
+              <label className="block text-sm font-bold text-[var(--text-strong)] mb-2">
                 Password
               </label>
 
@@ -174,12 +182,12 @@ export default function LoginPage() {
                 placeholder="At least 6 characters"
                 minLength={6}
                 required
-                className="w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10"
+                className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-highlight)]"
               />
             </div>
 
             {error && (
-              <div className="bg-[#FCE9E8] border border-[#E8B8B8] text-[#8B2E3A] rounded-xl p-3 text-sm font-semibold">
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm font-semibold">
                 {error}
               </div>
             )}
@@ -193,7 +201,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#542F62] text-white py-3.5 rounded-xl font-bold hover:bg-[#3E214B] transition disabled:opacity-60"
+              className="w-full bg-[var(--accent-primary)] text-white py-3.5 rounded-xl font-bold hover:opacity-90 transition disabled:opacity-60"
             >
               {loading
                 ? "Please wait..."
@@ -203,7 +211,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-[#756879]">
+          <div className="mt-6 text-center text-sm text-[var(--text-muted)]">
             {isSignup ? "Already have an account?" : "New to ShareShelf?"}{" "}
             <button
               type="button"
@@ -212,13 +220,13 @@ export default function LoginPage() {
                 setError("");
                 setNotice("");
               }}
-              className="font-bold text-[#542F62] hover:text-[#8B5D91]"
+              className="font-bold text-[var(--text-main)] hover:text-[var(--accent-highlight)]"
             >
               {isSignup ? "Log in" : "Create an account"}
             </button>
           </div>
 
-          <div className="mt-8 rounded-2xl bg-[#F5EDF5] p-4 text-xs text-[#542F62] leading-5">
+          <div className="mt-8 rounded-2xl bg-[var(--bg-soft)] p-4 text-xs text-[var(--text-main)] leading-5">
             <strong>Cloud Sync Enabled:</strong> Your account, listings, photos,
             requests, and messages are stored securely in Supabase and sync
             across devices.

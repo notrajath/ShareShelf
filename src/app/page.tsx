@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
 import { fetchListings } from "@/lib/marketplace";
 import type { Listing } from "@/lib/types";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 import WantedRequestsSection from "@/components/WantedRequestsSection";
 
 const categories = [
@@ -98,45 +99,47 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-[#F9E5D5] text-[#542F62] font-sans">
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-main)] font-sans transition-colors duration-300">
       {/* NAVIGATION */}
-      <nav className="bg-[#FFF9F3] border-b border-[#EBD5D9] sticky top-0 z-50">
+      <nav className="bg-[var(--bg-surface)] border-b border-[var(--border-soft)] sticky top-0 z-50 transition-colors duration-300">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center gap-3">
           <Link
             href="/"
-            className="shrink-0 whitespace-nowrap text-2xl font-black tracking-tight text-[#542F62]"
+            className="shrink-0 whitespace-nowrap text-2xl font-black tracking-tight text-[var(--text-main)]"
           >
-            Share<span className="text-[#AF68A2]">Shelf.</span>
+            Share<span className="text-[var(--accent-highlight)]">Shelf.</span>
           </Link>
 
-          <div className="hidden md:flex gap-5 lg:gap-8 text-sm font-semibold text-[#6D55A1] whitespace-nowrap">
-            <Link href="/" className="text-[#AF68A2]">
+          <div className="hidden lg:flex gap-7 text-sm font-semibold text-[var(--accent-secondary)] whitespace-nowrap">
+            <Link href="/" className="text-[var(--accent-highlight)]">
               Home
             </Link>
-            <a href="#browse" className="hover:text-[#D8869D]">
+            <a href="#browse" className="hover:opacity-80">
               Browse Items
             </a>
-            <a href="#wanted" className="hover:text-[#D8869D]">
+            <a href="#wanted" className="hover:opacity-80">
               Looking For
             </a>
-            <a href="#how" className="hover:text-[#D8869D]">
+            <a href="#how" className="hover:opacity-80">
               How It Works
             </a>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3 whitespace-nowrap">
+            <ThemeSwitcher />
+
             {currentUser ? (
               <>
                 <Link
                   href="/dashboard"
-                  className="cursor-pointer font-semibold text-sm text-[#542F62] hover:text-[#AF68A2] transition"
+                  className="cursor-pointer font-semibold text-sm text-[var(--text-main)] hover:text-[var(--accent-highlight)] transition"
                 >
                   Hi, {currentUser.name.split(" ")[0]}
                 </Link>
 
                 <button
                   onClick={() => void signOutUser()}
-                  className="px-3 py-2 text-sm font-bold text-[#542F62] hover:text-[#AF68A2] transition"
+                  className="px-2.5 py-2 text-sm font-bold text-[var(--text-main)] hover:text-[var(--accent-highlight)] transition"
                 >
                   Log Out
                 </button>
@@ -144,7 +147,7 @@ export default function Home() {
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 text-sm font-bold text-[#542F62] hover:text-[#AF68A2] transition"
+                className="px-3 py-2 text-sm font-bold text-[var(--text-main)] hover:text-[var(--accent-highlight)] transition"
               >
                 Log In
               </Link>
@@ -152,7 +155,7 @@ export default function Home() {
 
             <Link
               href="/list"
-              className="bg-[#6D55A1] text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-sm font-bold hover:bg-[#542F62] transition"
+              className="bg-[var(--accent-secondary)] text-white px-4 sm:px-5 py-2.5 rounded-xl text-sm font-bold hover:opacity-90 transition"
             >
               + List an Item
             </Link>
@@ -161,10 +164,13 @@ export default function Home() {
       </nav>
 
       {/* HERO */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#6D55A1] via-[#AF68A2] to-[#F3A09A] text-white">
+      <section
+        className="relative overflow-hidden text-white transition-all duration-300"
+        style={{ background: "var(--hero-gradient)" }}
+      >
         <div className="absolute -right-32 -top-32 w-[500px] h-[500px] border border-white/20 rounded-full" />
         <div className="absolute -right-10 -top-10 w-[300px] h-[300px] border border-white/20 rounded-full" />
-        <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-[#542F62]/20 to-transparent" />
+        <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/20 to-transparent" />
 
         <div className="max-w-7xl mx-auto px-6 py-24 md:py-32 relative">
           <div className="max-w-3xl">
@@ -174,7 +180,10 @@ export default function Home() {
 
             <h1 className="text-5xl md:text-7xl font-black leading-[1.1] tracking-tight mt-8">
               Find what you need.
-              <span className="block text-[#FFE5C8] mt-2">
+              <span
+                className="block mt-2"
+                style={{ color: "var(--text-hero-highlight)" }}
+              >
                 Share what you have.
               </span>
             </h1>
@@ -188,7 +197,7 @@ export default function Home() {
             <div className="mt-10 flex flex-wrap gap-4">
               <a
                 href="#browse"
-                className="bg-[#542F62] text-white px-8 py-4 rounded-xl font-bold hover:bg-[#42234F] transition shadow-lg"
+                className="bg-[var(--accent-primary)] text-white px-8 py-4 rounded-xl font-bold hover:opacity-95 transition shadow-lg"
               >
                 Explore Items →
               </a>
@@ -212,8 +221,8 @@ export default function Home() {
 
       {/* SEARCH */}
       <section className="max-w-5xl mx-auto px-6 -mt-8 relative z-10">
-        <div className="bg-[#FFF9F3] p-3 rounded-2xl shadow-xl border border-white flex gap-3">
-          <div className="flex items-center pl-4 text-[#AF68A2] text-xl">
+        <div className="bg-[var(--bg-surface)] p-3 rounded-2xl shadow-xl border border-[var(--border-soft)] flex gap-3">
+          <div className="flex items-center pl-4 text-[var(--accent-highlight)] text-xl">
             ⌕
           </div>
 
@@ -222,7 +231,7 @@ export default function Home() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search textbooks, calculators, sports equipment..."
-            className="flex-1 min-w-0 bg-transparent px-2 py-4 outline-none text-sm text-[#542F62] placeholder:text-[#8E7389]"
+            className="flex-1 min-w-0 bg-transparent px-2 py-4 outline-none text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)]"
           />
 
           <button
@@ -231,7 +240,7 @@ export default function Home() {
                 behavior: "smooth",
               })
             }
-            className="bg-[#D8869D] text-white px-7 py-3 rounded-xl font-bold hover:bg-[#AF68A2] transition"
+            className="bg-[var(--accent-coral)] text-white px-7 py-3 rounded-xl font-bold hover:opacity-90 transition"
           >
             Search
           </button>
@@ -241,15 +250,15 @@ export default function Home() {
       {/* CATEGORIES */}
       <section className="max-w-7xl mx-auto px-6 pt-20">
         <div>
-          <p className="text-[#AF68A2] text-xs font-black tracking-[0.2em] uppercase">
+          <p className="text-[var(--text-accent)] text-xs font-black tracking-[0.2em] uppercase">
             FIND YOUR NEXT ESSENTIAL
           </p>
 
-          <h2 className="text-3xl font-black text-[#542F62] mt-3">
+          <h2 className="text-3xl font-black text-[var(--text-main)] mt-3">
             Explore Categories
           </h2>
 
-          <p className="text-[#6D5578] mt-2">
+          <p className="text-[var(--text-muted)] mt-2">
             Everything you need for everyday campus life.
           </p>
         </div>
@@ -266,8 +275,8 @@ export default function Home() {
               }}
               className={`rounded-2xl p-4 text-center border transition hover:-translate-y-1 hover:shadow-md ${
                 activeCategory === category.name
-                  ? "bg-[#6D55A1] text-white border-[#6D55A1]"
-                  : "bg-[#FFF9F3] border-[#EBD5D9] text-[#542F62] hover:border-[#D8869D]"
+                  ? "bg-[var(--accent-secondary)] text-white border-[var(--accent-secondary)]"
+                  : "bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-main)] hover:border-[var(--accent-coral)]"
               }`}
             >
               <div className="text-2xl">{category.emoji}</div>
@@ -281,26 +290,26 @@ export default function Home() {
       <section id="browse" className="max-w-7xl mx-auto px-6 py-20">
         <div className="flex flex-wrap justify-between items-end gap-4">
           <div>
-            <p className="text-[#AF68A2] text-xs font-black tracking-[0.2em] uppercase">
+            <p className="text-[var(--text-accent)] text-xs font-black tracking-[0.2em] uppercase">
               FROM YOUR CAMPUS COMMUNITY
             </p>
 
-            <h2 className="text-3xl font-black text-[#542F62] mt-3">
+            <h2 className="text-3xl font-black text-[var(--text-main)] mt-3">
               Recently Shared
             </h2>
 
-            <p className="text-[#6D5578] mt-2">
+            <p className="text-[var(--text-muted)] mt-2">
               Click any item to view details, make an offer, or request it.
             </p>
           </div>
 
-          <span className="text-sm font-bold text-[#6D55A1]">
+          <span className="text-sm font-bold text-[var(--text-accent)]">
             {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"} found
           </span>
         </div>
 
         {loadError && (
-          <div className="mt-6 rounded-2xl border border-[#E8B8B8] bg-[#FCE9E8] p-4 text-sm font-semibold text-[#8B2E3A]">
+          <div className="mt-6 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-700">
             {loadError}
           </div>
         )}
@@ -310,24 +319,24 @@ export default function Home() {
             {[1, 2, 3, 4].map((skeleton) => (
               <div
                 key={skeleton}
-                className="h-80 rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] animate-pulse"
+                className="h-80 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] animate-pulse"
               />
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="text-center py-16 bg-[#FFF9F3] rounded-2xl mt-8 border border-[#EBD5D9]">
+          <div className="text-center py-16 bg-[var(--bg-surface)] rounded-2xl mt-8 border border-[var(--border-soft)]">
             <div className="text-5xl">📦</div>
-            <h3 className="font-bold text-xl mt-4 text-[#542F62]">
+            <h3 className="font-bold text-xl mt-4 text-[var(--text-main)]">
               {listings.length === 0 ? "No items shared yet" : "No items found"}
             </h3>
-            <p className="text-[#765B83] mt-2">
+            <p className="text-[var(--text-muted)] mt-2">
               {listings.length === 0
                 ? "Be the first student on campus to share an item!"
                 : "Try another search or category, or post a wanted request below."}
             </p>
             <Link
               href="/list"
-              className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+              className="mt-5 inline-block rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
             >
               + List an Item
             </Link>
@@ -341,13 +350,13 @@ export default function Home() {
               return (
                 <article
                   key={item.id}
-                  className="bg-[#FFF9F3] rounded-2xl border border-[#EBD5D9] overflow-hidden hover:shadow-xl hover:-translate-y-1 transition duration-300 flex flex-col"
+                  className="bg-[var(--bg-surface)] rounded-2xl border border-[var(--border-soft)] overflow-hidden hover:shadow-xl hover:-translate-y-1 transition duration-300 flex flex-col"
                 >
                   {/* ITEM IMAGE */}
                   <button
                     type="button"
                     onClick={() => setSelectedItem(item)}
-                    className="bg-[#F5EDF5] h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer"
+                    className="bg-[var(--bg-soft)] h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer"
                   >
                     {item.imageUrl ? (
                       <img
@@ -360,13 +369,13 @@ export default function Home() {
                     )}
 
                     {isUnavailable && (
-                      <span className="absolute top-3 left-3 rounded-full bg-[#542F62] px-3 py-1 text-[11px] font-bold text-white shadow">
+                      <span className="absolute top-3 left-3 rounded-full bg-[var(--accent-primary)] px-3 py-1 text-[11px] font-bold text-white shadow">
                         Unavailable
                       </span>
                     )}
 
                     {!isUnavailable && item.bidding && (
-                      <span className="absolute top-3 left-3 rounded-full bg-[#FFF0D9] px-3 py-1 text-[11px] font-bold text-[#8A5A12] shadow-sm">
+                      <span className="absolute top-3 left-3 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-900 shadow-sm">
                         💬 Offers Open
                       </span>
                     )}
@@ -374,11 +383,11 @@ export default function Home() {
 
                   <div className="p-5 flex-1 flex flex-col">
                     <div className="flex justify-between items-center gap-2">
-                      <span className="text-xs font-bold text-[#8A4E82]">
+                      <span className="text-xs font-bold text-[var(--text-accent)]">
                         {item.category}
                       </span>
 
-                      <span className="text-[11px] bg-[#F6E1E9] text-[#542F62] px-3 py-1 rounded-full font-bold">
+                      <span className="text-[11px] bg-[var(--bg-soft-accent)] text-[var(--text-main)] px-3 py-1 rounded-full font-bold">
                         {item.mode}
                       </span>
                     </div>
@@ -386,17 +395,17 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setSelectedItem(item)}
-                      className="text-left font-extrabold text-lg mt-3 text-[#542F62] hover:text-[#AF68A2] transition cursor-pointer"
+                      className="text-left font-extrabold text-lg mt-3 text-[var(--text-main)] hover:text-[var(--accent-highlight)] transition cursor-pointer"
                     >
                       {item.name}
                     </button>
 
-                    <p className="text-sm text-[#765B83] mt-2">
+                    <p className="text-sm text-[var(--text-muted)] mt-2">
                       {item.condition} · By {item.ownerName}
                     </p>
 
-                    <div className="border-t border-[#EBD5D9] mt-auto pt-4 flex justify-between items-center gap-2">
-                      <span className="font-black text-[#542F62]">
+                    <div className="border-t border-[var(--border-soft)] mt-auto pt-4 flex justify-between items-center gap-2">
+                      <span className="font-black text-[var(--text-main)]">
                         {item.price}
                       </span>
 
@@ -404,7 +413,7 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setSelectedItem(item)}
-                          className="border border-[#D9C2D8] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#F6E1E9] transition"
+                          className="border border-[var(--border-input)] text-[var(--text-main)] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[var(--bg-soft)] transition"
                         >
                           Details
                         </button>
@@ -412,18 +421,18 @@ export default function Home() {
                         {isOwner ? (
                           <Link
                             href="/dashboard"
-                            className="bg-[#F6E1E9] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#EAD1DC] transition"
+                            className="bg-[var(--bg-soft-accent)] text-[var(--text-main)] px-3 py-2 rounded-lg text-xs font-bold hover:opacity-85 transition"
                           >
                             Your Listing
                           </Link>
                         ) : isUnavailable ? (
-                          <span className="bg-[#EFE7EF] text-[#765B83] px-3 py-2 rounded-lg text-xs font-bold">
+                          <span className="bg-[var(--bg-soft)] text-[var(--text-muted)] px-3 py-2 rounded-lg text-xs font-bold">
                             Borrowed
                           </span>
                         ) : (
                           <Link
                             href={getRequestHref(item)}
-                            className="bg-[#542F62] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-[#3E214B] transition"
+                            className="bg-[var(--accent-primary)] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition"
                           >
                             {item.bidding ? "Offer / Request" : "Request"}
                           </Link>
@@ -445,7 +454,10 @@ export default function Home() {
 
       {/* BIDDING FEATURE */}
       <section className="max-w-7xl mx-auto px-6 pb-20">
-        <div className="rounded-3xl overflow-hidden bg-gradient-to-r from-[#AF68A2] to-[#D8869D] text-white p-9 md:p-14 relative">
+        <div
+          className="rounded-3xl overflow-hidden text-white p-9 md:p-14 relative transition-all duration-300"
+          style={{ background: "var(--banner-gradient)" }}
+        >
           <div className="absolute -right-10 -bottom-28 w-80 h-80 border border-white/20 rounded-full" />
 
           <div className="relative max-w-2xl">
@@ -465,7 +477,7 @@ export default function Home() {
 
             <Link
               href="/list"
-              className="inline-block mt-7 bg-[#542F62] text-white px-7 py-3.5 rounded-xl font-bold hover:bg-[#42234F] transition"
+              className="inline-block mt-7 bg-[var(--accent-primary)] text-white px-7 py-3.5 rounded-xl font-bold hover:opacity-95 transition"
             >
               Start Sharing →
             </Link>
@@ -474,17 +486,20 @@ export default function Home() {
       </section>
 
       {/* HOW IT WORKS */}
-      <section id="how" className="bg-[#FFF9F3] border-y border-[#EBD5D9] py-20">
+      <section
+        id="how"
+        className="bg-[var(--bg-surface)] border-y border-[var(--border-soft)] py-20 transition-colors duration-300"
+      >
         <div className="max-w-7xl mx-auto px-6 text-center">
-          <p className="text-[#8A4E82] text-xs font-black tracking-[0.2em]">
+          <p className="text-[var(--text-accent)] text-xs font-black tracking-[0.2em]">
             SIMPLE. SOCIAL. SUSTAINABLE.
           </p>
 
-          <h2 className="text-3xl md:text-4xl font-black text-[#542F62] mt-3">
+          <h2 className="text-3xl md:text-4xl font-black text-[var(--text-main)] mt-3">
             Sharing made simple.
           </h2>
 
-          <p className="text-[#6D5578] mt-4">
+          <p className="text-[var(--text-muted)] mt-4">
             Three simple steps to make more of what you already have.
           </p>
 
@@ -508,15 +523,15 @@ export default function Home() {
             ].map((step) => (
               <div
                 key={step.title}
-                className="bg-[#F9E5D5] rounded-2xl p-9 border border-[#EBD5D9]"
+                className="bg-[var(--bg-page)] rounded-2xl p-9 border border-[var(--border-soft)]"
               >
                 <div className="text-5xl">{step.icon}</div>
 
-                <h3 className="font-black text-xl mt-5 text-[#542F62]">
+                <h3 className="font-black text-xl mt-5 text-[var(--text-main)]">
                   {step.title}
                 </h3>
 
-                <p className="text-[#6D5578] mt-3 leading-7">
+                <p className="text-[var(--text-muted)] mt-3 leading-7">
                   {step.description}
                 </p>
               </div>
@@ -526,24 +541,34 @@ export default function Home() {
       </section>
 
       {/* FOOTER */}
-      <footer className="bg-[#542F62] text-white py-12">
+      <footer
+        className="text-white py-12 transition-colors duration-300"
+        style={{ background: "var(--footer-bg)" }}
+      >
         <div className="max-w-7xl mx-auto px-6">
           <div className="flex flex-col md:flex-row justify-between gap-8">
             <div>
               <h2 className="text-3xl font-black">
-                Share<span className="text-[#F3A09A]">Shelf.</span>
+                Share
+                <span style={{ color: "var(--footer-accent)" }}>Shelf.</span>
               </h2>
 
-              <p className="text-[#E8C8DE] mt-3">
+              <p className="mt-3" style={{ color: "var(--footer-text)" }}>
                 Your campus. Your community.
               </p>
 
-              <p className="text-[#E8C8DE] text-sm mt-2">
+              <p
+                className="text-sm mt-2"
+                style={{ color: "var(--footer-text)" }}
+              >
                 Share more. Buy less.
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-8 text-sm text-[#E8C8DE]">
+            <div
+              className="flex flex-wrap gap-8 text-sm"
+              style={{ color: "var(--footer-text)" }}
+            >
               <Link href="/" className="hover:text-white">
                 Home
               </Link>
@@ -562,7 +587,10 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="border-t border-white/20 mt-9 pt-6 text-xs text-[#E8C8DE]">
+          <div
+            className="border-t border-white/20 mt-9 pt-6 text-xs"
+            style={{ color: "var(--footer-text)" }}
+          >
             © 2026 ShareShelf. Built for students, by students.
           </div>
         </div>
@@ -571,14 +599,14 @@ export default function Home() {
       {/* ITEM DETAIL MODAL */}
       {selectedItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#542F62]/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
           onClick={() => setSelectedItem(null)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-3xl border border-[#EBD5D9] bg-[#FFF9F3] shadow-2xl"
+            className="w-full max-w-lg overflow-hidden rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#F5EDF5] relative flex h-56 items-center justify-center overflow-hidden">
+            <div className="bg-[var(--bg-soft)] relative flex h-56 items-center justify-center overflow-hidden">
               {selectedItem.imageUrl ? (
                 <img
                   src={selectedItem.imageUrl}
@@ -593,7 +621,7 @@ export default function Home() {
                 type="button"
                 onClick={() => setSelectedItem(null)}
                 aria-label="Close item details"
-                className="absolute top-4 right-4 rounded-full bg-white/90 px-3 py-1.5 text-sm font-black text-[#542F62] shadow hover:bg-white"
+                className="absolute top-4 right-4 rounded-full bg-[var(--bg-card)] px-3 py-1.5 text-sm font-black text-[var(--text-main)] shadow hover:opacity-90"
               >
                 ✕
               </button>
@@ -601,13 +629,13 @@ export default function Home() {
 
             <div className="p-6 sm:p-7">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
                   {selectedItem.category}
                 </span>
-                <span className="rounded-full bg-[#F6E1E9] px-3 py-1 text-xs font-bold text-[#6D55A1]">
+                <span className="rounded-full bg-[var(--bg-soft-accent)] px-3 py-1 text-xs font-bold text-[var(--text-accent)]">
                   {selectedItem.mode}
                 </span>
-                <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   {selectedItem.condition}
                 </span>
                 {selectedItem.status === "Unavailable" && (
@@ -617,29 +645,31 @@ export default function Home() {
                 )}
               </div>
 
-              <h3 className="mt-4 text-2xl font-black text-[#542F62]">
+              <h3 className="mt-4 text-2xl font-black text-[var(--text-main)]">
                 {selectedItem.name}
               </h3>
 
-              <p className="mt-1 text-sm text-[#765B83]">
+              <p className="mt-1 text-sm text-[var(--text-muted)]">
                 Shared by <strong>{selectedItem.ownerName}</strong>
               </p>
 
-              <p className="mt-4 text-sm leading-6 text-[#542F62]">
+              <p className="mt-4 text-sm leading-6 text-[var(--text-main)]">
                 {selectedItem.description || "No description provided."}
               </p>
 
               {selectedItem.bidding && selectedItem.status !== "Unavailable" && (
-                <div className="mt-4 rounded-xl bg-[#FCE9E8] p-3 text-xs font-bold text-[#542F62]">
+                <div className="mt-4 rounded-xl bg-[var(--bg-warm-tint)] p-3 text-xs font-bold text-[var(--text-main)]">
                   💬 Offers / bidding enabled — you can propose your own price
                   or exchange offer when requesting.
                 </div>
               )}
 
-              <div className="mt-6 flex items-center justify-between border-t border-[#EBD5D9] pt-5">
+              <div className="mt-6 flex items-center justify-between border-t border-[var(--border-soft)] pt-5">
                 <div>
-                  <p className="text-xs text-[#765B83]">Listing Price</p>
-                  <p className="text-xl font-black text-[#542F62]">
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Listing Price
+                  </p>
+                  <p className="text-xl font-black text-[var(--text-main)]">
                     {selectedItem.price}
                   </p>
                 </div>
@@ -647,20 +677,22 @@ export default function Home() {
                 {getIsOwner(selectedItem) ? (
                   <Link
                     href="/dashboard"
-                    className="rounded-xl bg-[#F6E1E9] px-5 py-3 text-sm font-bold text-[#542F62] hover:bg-[#EAD1DC]"
+                    className="rounded-xl bg-[var(--bg-soft-accent)] px-5 py-3 text-sm font-bold text-[var(--text-main)] hover:opacity-85"
                   >
                     Manage in Dashboard
                   </Link>
                 ) : selectedItem.status === "Unavailable" ? (
-                  <span className="rounded-xl bg-[#EFE7EF] px-5 py-3 text-sm font-bold text-[#765B83]">
+                  <span className="rounded-xl bg-[var(--bg-soft)] px-5 py-3 text-sm font-bold text-[var(--text-muted)]">
                     Currently Borrowed
                   </span>
                 ) : (
                   <Link
                     href={getRequestHref(selectedItem)}
-                    className="rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+                    className="rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
                   >
-                    {selectedItem.bidding ? "Make Offer / Request" : "Request Item"}
+                    {selectedItem.bidding
+                      ? "Make Offer / Request"
+                      : "Request Item"}
                   </Link>
                 )}
               </div>

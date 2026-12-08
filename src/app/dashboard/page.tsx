@@ -18,6 +18,7 @@ import {
 } from "@/lib/marketplace";
 import type { ItemRequest, Listing, WantedRequest } from "@/lib/types";
 import RequestChatPanel from "@/components/RequestChatPanel";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 type DashboardTab =
   | "Overview"
@@ -125,7 +126,7 @@ export default function Dashboard() {
 
   if (authLoading) {
     return (
-      <main className="min-h-screen bg-[#FFF9F3] text-[#542F62] flex items-center justify-center p-6 font-bold">
+      <main className="min-h-screen bg-[var(--bg-page-alt)] text-[var(--text-main)] flex items-center justify-center p-6 font-bold">
         Loading your ShareShelf dashboard...
       </main>
     );
@@ -133,26 +134,26 @@ export default function Dashboard() {
 
   if (!user) {
     return (
-      <main className="min-h-screen bg-[#FFF9F3] text-[#542F62] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl border border-[#EADDE8] bg-white p-8 text-center shadow-sm">
+      <main className="min-h-screen bg-[var(--bg-page-alt)] text-[var(--text-main)] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-8 text-center shadow-sm">
           <div className="text-5xl">🔐</div>
           <h1 className="mt-4 text-2xl font-extrabold">
             Log in to view your dashboard
           </h1>
-          <p className="mt-2 text-sm leading-6 text-[#765B83]">
+          <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
             Sign in to manage your ShareShelf listings, incoming requests,
             in-app messages, and wanted posts.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/login"
-              className="flex-1 rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#3E214B]"
+              className="flex-1 rounded-xl bg-[var(--accent-primary)] px-5 py-3 text-sm font-bold text-white transition hover:opacity-90"
             >
               Log In / Sign Up
             </Link>
             <Link
               href="/"
-              className="flex-1 rounded-xl border border-[#D9C8DC] px-5 py-3 text-sm font-bold text-[#542F62] transition hover:bg-[#F5EDF5]"
+              className="flex-1 rounded-xl border border-[var(--border-input)] px-5 py-3 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
             >
               Back to Home
             </Link>
@@ -358,27 +359,29 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FFF9F3] text-[#542F62]">
+    <main className="min-h-screen bg-[var(--bg-page-alt)] text-[var(--text-main)] transition-colors duration-300">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#EADDE8] bg-[#FFF9F3]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link href="/" className="flex items-center gap-2">
+      <header className="sticky top-0 z-30 border-b border-[var(--border-soft)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-4">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
             <span className="text-2xl">🌷</span>
             <span className="text-xl font-extrabold tracking-tight">
-              Share<span className="text-[#AF68A2]">Shelf</span>
+              Share<span className="text-[var(--accent-highlight)]">Shelf</span>
             </span>
           </Link>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-4">
             <Link
               href="/"
-              className="hidden text-sm font-semibold text-[#765B83] hover:text-[#542F62] sm:block"
+              className="hidden text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] sm:block"
             >
               Browse Items
             </Link>
 
-            <div className="flex items-center gap-2 rounded-full bg-[#F2E7F1] px-3 py-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#AF68A2] text-sm font-bold text-white">
+            <ThemeSwitcher />
+
+            <div className="flex items-center gap-2 rounded-full bg-[var(--bg-soft)] px-3 py-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-highlight)] text-sm font-bold text-white">
                 {displayName.charAt(0).toUpperCase()}
               </div>
 
@@ -389,7 +392,7 @@ export default function Dashboard() {
 
             <button
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-[#D9C8DC] px-3 py-2 text-sm font-semibold transition hover:bg-[#F2E7F1]"
+              className="rounded-lg border border-[var(--border-input)] px-3 py-2 text-sm font-semibold transition hover:bg-[var(--bg-soft)]"
             >
               Log Out
             </button>
@@ -400,13 +403,13 @@ export default function Dashboard() {
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 py-8 lg:flex-row">
         {/* Sidebar */}
         <aside className="w-full shrink-0 lg:w-64">
-          <div className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm">
             <div className="mb-6">
-              <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A4E82]">
+              <p className="text-xs font-bold uppercase tracking-[0.15em] text-[var(--text-accent)]">
                 Your Space
               </p>
               <h2 className="mt-2 text-xl font-extrabold">Dashboard</h2>
-              <p className="mt-1 text-sm text-[#765B83]">
+              <p className="mt-1 text-sm text-[var(--text-muted)]">
                 Manage your ShareShelf activity
               </p>
             </div>
@@ -418,8 +421,8 @@ export default function Dashboard() {
                   onClick={() => setActiveTab(item.name)}
                   className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold transition lg:w-full ${
                     activeTab === item.name
-                      ? "bg-[#542F62] text-white shadow-md"
-                      : "text-[#765B83] hover:bg-[#F5EDF5]"
+                      ? "bg-[var(--accent-primary)] text-white shadow-md"
+                      : "text-[var(--text-muted)] hover:bg-[var(--bg-soft)]"
                   }`}
                 >
                   <span className="text-lg">{item.icon}</span>
@@ -430,8 +433,8 @@ export default function Dashboard() {
                       <span
                         className={`ml-auto rounded-full px-2 py-0.5 text-xs ${
                           activeTab === item.name
-                            ? "bg-white text-[#542F62]"
-                            : "bg-[#F3A09A] text-[#542F62]"
+                            ? "bg-white text-[var(--accent-primary)]"
+                            : "bg-[var(--accent-coral)] text-white"
                         }`}
                       >
                         {pendingReceived.length}
@@ -442,8 +445,8 @@ export default function Dashboard() {
                     <span
                       className={`ml-auto rounded-full px-2 py-0.5 text-xs ${
                         activeTab === item.name
-                          ? "bg-white text-[#542F62]"
-                          : "bg-[#F3E4F2] text-[#542F62]"
+                          ? "bg-white text-[var(--accent-primary)]"
+                          : "bg-[var(--bg-soft)] text-[var(--text-main)]"
                       }`}
                     >
                       {openWantedCount}
@@ -453,9 +456,12 @@ export default function Dashboard() {
               ))}
             </nav>
 
-            <div className="mt-6 hidden rounded-xl bg-gradient-to-br from-[#F3E4F2] to-[#FBE7DF] p-4 lg:block">
+            <div
+              className="mt-6 hidden rounded-xl p-4 lg:block"
+              style={{ background: "var(--sidebar-card-gradient)" }}
+            >
               <p className="text-sm font-bold">Sharing is caring 💜</p>
-              <p className="mt-1 text-xs leading-5 text-[#765B83]">
+              <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
                 Every item you share makes campus life a little easier for
                 someone.
               </p>
@@ -472,19 +478,22 @@ export default function Dashboard() {
         {/* Main Dashboard */}
         <section className="min-w-0 flex-1">
           {actionError && (
-            <div className="mb-5 rounded-xl border border-[#E8B8B8] bg-[#FCE9E8] p-4 text-sm font-semibold text-[#8B2E3A]">
+            <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
               {actionError}
             </div>
           )}
 
           {loadingData ? (
-            <div className="h-64 rounded-3xl border border-[#EADDE8] bg-white animate-pulse" />
+            <div className="h-64 rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-card)] animate-pulse" />
           ) : (
             <>
               {/* OVERVIEW */}
               {activeTab === "Overview" && (
                 <div>
-                  <div className="mb-7 rounded-3xl bg-gradient-to-r from-[#542F62] via-[#76518D] to-[#AF68A2] p-7 text-white shadow-lg sm:p-9">
+                  <div
+                    className="mb-7 rounded-3xl p-7 text-white shadow-lg sm:p-9"
+                    style={{ background: "var(--dashboard-gradient)" }}
+                  >
                     <p className="text-sm font-medium text-white/80">
                       Welcome back,
                     </p>
@@ -502,7 +511,7 @@ export default function Dashboard() {
                     <div className="mt-6 flex flex-wrap gap-3">
                       <Link
                         href="/list"
-                        className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#542F62] transition hover:bg-[#FFF3F9]"
+                        className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-slate-900 transition hover:opacity-90"
                       >
                         + List an Item
                       </Link>
@@ -523,38 +532,32 @@ export default function Dashboard() {
                         title: "My Listings",
                         value: myListings.length,
                         icon: "📦",
-                        color: "bg-[#F3E4F2]",
                       },
                       {
                         title: "Requests Received",
                         value: receivedRequests.length,
                         icon: "📥",
-                        color: "bg-[#FBE4DF]",
                       },
                       {
                         title: "Pending To Review",
                         value: pendingReceived.length,
                         icon: "⏳",
-                        color: "bg-[#FFF0D9]",
                       },
                       {
                         title: "Accepted Sent",
                         value: acceptedRequests.length,
                         icon: "✅",
-                        color: "bg-[#E8F5E9]",
                       },
                     ].map((stat) => (
                       <div
                         key={stat.title}
-                        className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm"
+                        className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
                       >
-                        <div
-                          className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl text-xl ${stat.color}`}
-                        >
+                        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-soft)] text-xl">
                           {stat.icon}
                         </div>
 
-                        <p className="text-sm font-medium text-[#765B83]">
+                        <p className="text-sm font-medium text-[var(--text-muted)]">
                           {stat.title}
                         </p>
 
@@ -566,30 +569,30 @@ export default function Dashboard() {
                   </div>
 
                   {/* Recent received requests */}
-                  <div className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6">
                     <div className="mb-5 flex items-center justify-between">
                       <div>
                         <h2 className="text-lg font-extrabold">
                           Recent Requests
                         </h2>
-                        <p className="mt-1 text-sm text-[#765B83]">
+                        <p className="mt-1 text-sm text-[var(--text-muted)]">
                           Requests for your listed items
                         </p>
                       </div>
 
                       <button
                         onClick={() => setActiveTab("Requests Received")}
-                        className="text-sm font-bold text-[#8A4E82] hover:underline"
+                        className="text-sm font-bold text-[var(--text-accent)] hover:underline"
                       >
                         View all →
                       </button>
                     </div>
 
                     {receivedRequests.length === 0 ? (
-                      <div className="rounded-xl bg-[#FFF9F3] p-8 text-center">
+                      <div className="rounded-xl bg-[var(--bg-page-alt)] p-8 text-center">
                         <div className="text-4xl">📬</div>
                         <p className="mt-3 font-bold">No requests yet</p>
-                        <p className="mt-1 text-sm text-[#765B83]">
+                        <p className="mt-1 text-sm text-[var(--text-muted)]">
                           Requests for your items will appear here.
                         </p>
                       </div>
@@ -598,11 +601,11 @@ export default function Dashboard() {
                         {receivedRequests.slice(0, 4).map((request) => (
                           <div
                             key={request.id}
-                            className="flex flex-col justify-between gap-3 rounded-xl border border-[#F0E6F0] p-4 sm:flex-row sm:items-center"
+                            className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-soft)] p-4 sm:flex-row sm:items-center"
                           >
                             <div>
                               <p className="font-bold">{request.itemName}</p>
-                              <p className="mt-1 text-sm text-[#765B83]">
+                              <p className="mt-1 text-sm text-[var(--text-muted)]">
                                 Requested by {request.requesterName}
                                 {request.offerAmount
                                   ? ` · Offer: ${request.offerAmount}`
@@ -633,31 +636,31 @@ export default function Dashboard() {
                       <h1 className="text-2xl font-extrabold">
                         My Listings 📦
                       </h1>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         Items you have posted on ShareShelf
                       </p>
                     </div>
 
                     <Link
                       href="/list"
-                      className="rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+                      className="rounded-xl bg-[var(--accent-primary)] px-5 py-3 text-sm font-bold text-white hover:opacity-90"
                     >
                       + Add Listing
                     </Link>
                   </div>
 
                   {myListings.length === 0 ? (
-                    <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
+                    <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-12 text-center shadow-sm">
                       <div className="text-5xl">📦</div>
                       <h2 className="mt-4 text-xl font-extrabold">
                         You haven&apos;t listed anything yet
                       </h2>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         Give your unused items a new life by listing them.
                       </p>
                       <Link
                         href="/list"
-                        className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
+                        className="mt-5 inline-block rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white"
                       >
                         Create Your First Listing
                       </Link>
@@ -669,7 +672,7 @@ export default function Dashboard() {
                         return (
                           <div
                             key={item.id}
-                            className="overflow-hidden rounded-2xl border border-[#EADDE8] bg-white shadow-sm flex flex-col"
+                            className="overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] shadow-sm flex flex-col"
                           >
                             {item.imageUrl ? (
                               <img
@@ -678,17 +681,17 @@ export default function Dashboard() {
                                 className="h-48 w-full object-cover"
                               />
                             ) : (
-                              <div className="flex h-48 items-center justify-center bg-gradient-to-br from-[#F3E4F2] to-[#FBE7DF] text-5xl">
+                              <div className="flex h-48 items-center justify-center bg-[var(--bg-soft)] text-5xl">
                                 📦
                               </div>
                             )}
 
                             <div className="p-5 flex-1 flex flex-col">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
                                   {item.category || "Other"}
                                 </span>
-                                <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                                   {item.mode || "Share"}
                                 </span>
                               </div>
@@ -697,25 +700,25 @@ export default function Dashboard() {
                                 {item.name || "Untitled Item"}
                               </h3>
 
-                              <p className="mt-1 text-sm font-bold text-[#8A4E82]">
+                              <p className="mt-1 text-sm font-bold text-[var(--text-accent)]">
                                 {item.price || "Available"}
                                 {item.bidding && " · Offers Open"}
                               </p>
 
                               {item.contact && (
-                                <p className="mt-1 text-xs text-[#765B83]">
+                                <p className="mt-1 text-xs text-[var(--text-muted)]">
                                   Contact: {item.contact}
                                 </p>
                               )}
 
-                              <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0E6F0]">
+                              <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-soft)]">
                                 <button
                                   type="button"
                                   onClick={() => void handleToggleAvailability(item)}
                                   className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                                     isAvailable
-                                      ? "bg-[#E8F5E9] text-green-700 hover:bg-green-200"
-                                      : "bg-[#EFE7EF] text-[#542F62] hover:bg-[#E2D6E2]"
+                                      ? "bg-green-100 text-green-700 hover:bg-green-200"
+                                      : "bg-[var(--bg-soft)] text-[var(--text-main)] hover:opacity-80"
                                   }`}
                                 >
                                   {isAvailable ? "● Available" : "○ Unavailable"}
@@ -725,7 +728,7 @@ export default function Dashboard() {
                                   <button
                                     type="button"
                                     onClick={() => openEditModal(item)}
-                                    className="rounded-lg border border-[#D9C8DC] bg-[#FFF9F3] px-3 py-1.5 text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                                   >
                                     Edit
                                   </button>
@@ -755,19 +758,19 @@ export default function Dashboard() {
                     <h1 className="text-2xl font-extrabold">
                       Requests Received 📥
                     </h1>
-                    <p className="mt-2 text-sm text-[#765B83]">
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
                       Manage requests and chat directly with interested
                       students.
                     </p>
                   </div>
 
                   {receivedRequests.length === 0 ? (
-                    <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
+                    <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-12 text-center shadow-sm">
                       <div className="text-5xl">📬</div>
                       <h2 className="mt-4 text-xl font-extrabold">
                         Nothing here yet
                       </h2>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         When someone requests one of your items, you&apos;ll see
                         it here.
                       </p>
@@ -777,11 +780,11 @@ export default function Dashboard() {
                       {receivedRequests.map((request) => (
                         <div
                           key={request.id}
-                          className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm sm:p-6"
+                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                              <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                              <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
                                 {request.itemName}
                               </span>
 
@@ -789,7 +792,7 @@ export default function Dashboard() {
                                 {request.requesterName}
                               </h3>
 
-                              <p className="mt-1 text-sm text-[#765B83]">
+                              <p className="mt-1 text-sm text-[var(--text-muted)]">
                                 {request.requesterEmail}
                               </p>
                             </div>
@@ -804,16 +807,16 @@ export default function Dashboard() {
                           </div>
 
                           {request.offerAmount && (
-                            <div className="mt-4 rounded-xl bg-[#FFF0D9] p-3.5 text-sm font-bold text-[#8A5A12]">
+                            <div className="mt-4 rounded-xl bg-amber-100 p-3.5 text-sm font-bold text-amber-900">
                               💬 Proposed Offer: {request.offerAmount}
                             </div>
                           )}
 
-                          <div className="mt-4 rounded-xl bg-[#FFF9F3] p-4">
+                          <div className="mt-4 rounded-xl bg-[var(--bg-page-alt)] p-4">
                             <p className="text-sm font-semibold">
                               Requested duration
                             </p>
-                            <p className="mt-1 text-sm text-[#765B83]">
+                            <p className="mt-1 text-sm text-[var(--text-muted)]">
                               {request.duration || "Not specified"}
                             </p>
 
@@ -822,7 +825,7 @@ export default function Dashboard() {
                                 <p className="mt-4 text-sm font-semibold">
                                   Message
                                 </p>
-                                <p className="mt-1 text-sm leading-6 text-[#765B83]">
+                                <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
                                   {request.message}
                                 </p>
                               </>
@@ -855,7 +858,7 @@ export default function Dashboard() {
                             <button
                               type="button"
                               onClick={() => toggleChat(request.id)}
-                              className="rounded-xl border border-[#D9C8DC] bg-[#FFF9F3] px-4 py-2.5 text-sm font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                              className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                             >
                               {openChatIds[request.id]
                                 ? "Hide Chat"
@@ -883,24 +886,24 @@ export default function Dashboard() {
                     <h1 className="text-2xl font-extrabold">
                       My Requests 📨
                     </h1>
-                    <p className="mt-2 text-sm text-[#765B83]">
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
                       Keep track of items you&apos;ve requested and message the
                       owner directly.
                     </p>
                   </div>
 
                   {myRequests.length === 0 ? (
-                    <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
+                    <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-12 text-center shadow-sm">
                       <div className="text-5xl">💌</div>
                       <h2 className="mt-4 text-xl font-extrabold">
                         You haven&apos;t requested anything yet
                       </h2>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         Browse the shelf and request something you need.
                       </p>
                       <Link
                         href="/"
-                        className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
+                        className="mt-5 inline-block rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white"
                       >
                         Explore Items
                       </Link>
@@ -910,14 +913,14 @@ export default function Dashboard() {
                       {myRequests.map((request) => (
                         <div
                           key={request.id}
-                          className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm"
+                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                               <h3 className="text-lg font-extrabold">
                                 {request.itemName}
                               </h3>
-                              <p className="mt-1 text-sm text-[#765B83]">
+                              <p className="mt-1 text-sm text-[var(--text-muted)]">
                                 Requested from{" "}
                                 {request.ownerName || "Listing owner"}
                               </p>
@@ -932,7 +935,7 @@ export default function Dashboard() {
                             </span>
                           </div>
 
-                          <div className="mt-4 flex flex-wrap gap-4 text-sm text-[#765B83]">
+                          <div className="mt-4 flex flex-wrap gap-4 text-sm text-[var(--text-muted)]">
                             <span>
                               <strong>Duration:</strong>{" "}
                               {request.duration || "Not specified"}
@@ -993,7 +996,7 @@ export default function Dashboard() {
                             <button
                               type="button"
                               onClick={() => toggleChat(request.id)}
-                              className="rounded-xl border border-[#D9C8DC] bg-[#FFF9F3] px-4 py-2 text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                              className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                             >
                               {openChatIds[request.id]
                                 ? "Hide Chat"
@@ -1022,7 +1025,7 @@ export default function Dashboard() {
                       <h1 className="text-2xl font-extrabold">
                         My Wanted Requests 🔎
                       </h1>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         Mark requests as fulfilled once you find what you
                         needed.
                       </p>
@@ -1030,25 +1033,25 @@ export default function Dashboard() {
 
                     <Link
                       href="/wanted"
-                      className="rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+                      className="rounded-xl bg-[var(--accent-primary)] px-5 py-3 text-sm font-bold text-white hover:opacity-90"
                     >
                       + Post Wanted Request
                     </Link>
                   </div>
 
                   {myWantedRequests.length === 0 ? (
-                    <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
+                    <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-12 text-center shadow-sm">
                       <div className="text-5xl">🔎</div>
                       <h2 className="mt-4 text-xl font-extrabold">
                         No wanted requests posted yet
                       </h2>
-                      <p className="mt-2 text-sm text-[#765B83]">
+                      <p className="mt-2 text-sm text-[var(--text-muted)]">
                         If an item isn&apos;t listed, ask the campus community
                         for it.
                       </p>
                       <Link
                         href="/wanted"
-                        className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
+                        className="mt-5 inline-block rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white"
                       >
                         Post a Wanted Request
                       </Link>
@@ -1058,22 +1061,22 @@ export default function Dashboard() {
                       {myWantedRequests.map((request) => (
                         <div
                           key={request.id}
-                          className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm"
+                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                               <div className="flex flex-wrap gap-2">
-                                <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
                                   {request.category}
                                 </span>
-                                <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                                   {request.type}
                                 </span>
                               </div>
                               <h3 className="mt-3 text-lg font-extrabold">
                                 {request.itemName}
                               </h3>
-                              <p className="mt-1 text-sm text-[#765B83]">
+                              <p className="mt-1 text-sm text-[var(--text-muted)]">
                                 {request.description}
                               </p>
                             </div>
@@ -1087,8 +1090,8 @@ export default function Dashboard() {
                             </span>
                           </div>
 
-                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E6F0] pt-4">
-                            <span className="text-xs text-[#765B83]">
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-soft)] pt-4">
+                            <span className="text-xs text-[var(--text-muted)]">
                               {request.deadline
                                 ? `Needed by ${request.deadline}`
                                 : "No deadline set"}
@@ -1098,7 +1101,7 @@ export default function Dashboard() {
                               <button
                                 type="button"
                                 onClick={() => void handleToggleWanted(request)}
-                                className="rounded-lg border border-[#D9C8DC] bg-[#FFF9F3] px-3 py-1.5 text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                                className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                               >
                                 {request.status === "Open"
                                   ? "✓ Mark Fulfilled"
@@ -1128,13 +1131,16 @@ export default function Dashboard() {
                     <h1 className="text-2xl font-extrabold">
                       My Profile 👤
                     </h1>
-                    <p className="mt-2 text-sm text-[#765B83]">
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">
                       Your ShareShelf account information.
                     </p>
                   </div>
 
-                  <div className="overflow-hidden rounded-2xl border border-[#EADDE8] bg-white shadow-sm">
-                    <div className="bg-gradient-to-r from-[#542F62] to-[#AF68A2] p-8 text-white">
+                  <div className="overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] shadow-sm">
+                    <div
+                      className="p-8 text-white"
+                      style={{ background: "var(--dashboard-gradient)" }}
+                    >
                       <div className="flex items-center gap-5">
                         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-3xl font-extrabold">
                           {displayName.charAt(0).toUpperCase()}
@@ -1153,7 +1159,7 @@ export default function Dashboard() {
 
                     <div className="space-y-5 p-6">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-accent)]">
                           Full Name
                         </p>
                         <p className="mt-2 font-semibold">
@@ -1161,8 +1167,8 @@ export default function Dashboard() {
                         </p>
                       </div>
 
-                      <div className="border-t border-[#F0E6F0] pt-5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
+                      <div className="border-t border-[var(--border-soft)] pt-5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-accent)]">
                           Email Address
                         </p>
                         <p className="mt-2 font-semibold">
@@ -1170,21 +1176,23 @@ export default function Dashboard() {
                         </p>
                       </div>
 
-                      <div className="border-t border-[#F0E6F0] pt-5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
+                      <div className="border-t border-[var(--border-soft)] pt-5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-accent)]">
                           Account Activity
                         </p>
 
                         <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                          <div className="rounded-xl bg-[#F3E4F2] p-4">
-                            <p className="text-sm text-[#542F62]">Listings</p>
+                          <div className="rounded-xl bg-[var(--bg-soft)] p-4">
+                            <p className="text-sm text-[var(--text-main)]">
+                              Listings
+                            </p>
                             <p className="mt-1 text-2xl font-extrabold">
                               {myListings.length}
                             </p>
                           </div>
 
-                          <div className="rounded-xl bg-[#FBE7DF] p-4">
-                            <p className="text-sm text-[#8B2E3A]">
+                          <div className="rounded-xl bg-[var(--bg-warm-tint)] p-4">
+                            <p className="text-sm text-[var(--text-main)]">
                               Requests Sent
                             </p>
                             <p className="mt-1 text-2xl font-extrabold">
@@ -1192,8 +1200,8 @@ export default function Dashboard() {
                             </p>
                           </div>
 
-                          <div className="rounded-xl bg-[#EDE8F7] p-4">
-                            <p className="text-sm text-[#542F62]">
+                          <div className="rounded-xl bg-[var(--bg-soft-accent)] p-4">
+                            <p className="text-sm text-[var(--text-main)]">
                               Requests Received
                             </p>
                             <p className="mt-1 text-2xl font-extrabold">
@@ -1203,10 +1211,10 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      <div className="border-t border-[#F0E6F0] pt-5">
+                      <div className="border-t border-[var(--border-soft)] pt-5">
                         <button
                           onClick={() => void handleLogout()}
-                          className="rounded-xl border border-[#D9C8DC] px-5 py-3 text-sm font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                          className="rounded-xl border border-[var(--border-input)] px-5 py-3 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                         >
                           Log Out
                         </button>
@@ -1223,21 +1231,21 @@ export default function Dashboard() {
       {/* EDIT LISTING MODAL */}
       {editingId && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#542F62]/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
           onClick={() => setEditingId(null)}
         >
           <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[#EADDE8] bg-white p-6 shadow-2xl"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-black text-[#542F62]">
+              <h2 className="text-xl font-black text-[var(--text-main)]">
                 Edit Listing
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingId(null)}
-                className="rounded-full bg-[#F3E4F2] px-3 py-1 text-sm font-bold text-[#542F62]"
+                className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-sm font-bold text-[var(--text-main)]"
               >
                 ✕
               </button>
@@ -1252,7 +1260,7 @@ export default function Dashboard() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                 />
               </div>
 
@@ -1264,7 +1272,7 @@ export default function Dashboard() {
                   <select
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   >
                     {LISTING_CATEGORIES.map((cat) => (
                       <option key={cat}>{cat}</option>
@@ -1279,7 +1287,7 @@ export default function Dashboard() {
                   <select
                     value={editCondition}
                     onChange={(e) => setEditCondition(e.target.value)}
-                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   >
                     {LISTING_CONDITIONS.map((cond) => (
                       <option key={cond}>{cond}</option>
@@ -1296,7 +1304,7 @@ export default function Dashboard() {
                   <select
                     value={editMode}
                     onChange={(e) => setEditMode(e.target.value)}
-                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   >
                     {LISTING_MODES.map((mode) => (
                       <option key={mode}>{mode}</option>
@@ -1312,7 +1320,7 @@ export default function Dashboard() {
                     value={editPrice}
                     onChange={(e) => setEditPrice(e.target.value)}
                     placeholder="e.g. ₹20 / day or Free"
-                    className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   />
                 </div>
               </div>
@@ -1325,7 +1333,7 @@ export default function Dashboard() {
                   value={editContact}
                   onChange={(e) => setEditContact(e.target.value)}
                   required
-                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                 />
               </div>
 
@@ -1338,16 +1346,16 @@ export default function Dashboard() {
                   onChange={(e) => setEditDescription(e.target.value)}
                   rows={3}
                   required
-                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 rounded-xl bg-[#F5EDF5] p-3 text-sm font-bold cursor-pointer">
+              <label className="flex items-center gap-2.5 rounded-xl bg-[var(--bg-soft)] p-3 text-sm font-bold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editBidding}
                   onChange={(e) => setEditBidding(e.target.checked)}
-                  className="accent-[#542F62]"
+                  className="accent-[var(--accent-primary)]"
                 />
                 Enable offers / bidding
               </label>
@@ -1356,13 +1364,13 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setEditingId(null)}
-                  className="rounded-xl border border-[#D9C8DC] px-4 py-2.5 text-sm font-bold text-[#542F62]"
+                  className="rounded-xl border border-[var(--border-input)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#542F62] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#3E214B]"
+                  className="rounded-xl bg-[var(--accent-primary)] px-5 py-2.5 text-sm font-bold text-white hover:opacity-90"
                 >
                   Save Changes
                 </button>

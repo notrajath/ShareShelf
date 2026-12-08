@@ -1,19 +1,189 @@
 @import "tailwindcss";
 
-:root {
-  --background: #fff9f3;
-  --foreground: #542f62;
+:root,
+[data-theme="berry"] {
+  --bg-page: #f9e5d5;
+  --bg-page-alt: #fff9f3;
+  --bg-surface: #fff9f3;
+  --bg-card: #ffffff;
+  --bg-soft: #f5edf5;
+  --bg-soft-accent: #f6e1e9;
+  --bg-warm-tint: #fce9e8;
+  --border-soft: #ebd5d9;
+  --border-input: #d9c6d8;
+  --text-main: #542f62;
+  --text-strong: #35283a;
+  --text-muted: #765b83;
+  --text-accent: #8a4e82;
+  --text-hero-highlight: #ffe5c8;
+  --accent-primary: #542f62;
+  --accent-primary-hover: #3e214b;
+  --accent-secondary: #6d55a1;
+  --accent-highlight: #af68a2;
+  --accent-coral: #d8869d;
+  --hero-gradient: linear-gradient(135deg, #6d55a1 0%, #af68a2 50%, #f3a09a 100%);
+  --banner-gradient: linear-gradient(90deg, #af68a2 0%, #d8869d 100%);
+  --dashboard-gradient: linear-gradient(90deg, #542f62 0%, #76518d 50%, #af68a2 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #f3e4f2 0%, #fbe7df 100%);
+  --footer-bg: #542f62;
+  --footer-text: #e8c8de;
+  --footer-accent: #f3a09a;
+}
+
+[data-theme="blue"] {
+  --bg-page: #dbeafe;
+  --bg-page-alt: #f0f7ff;
+  --bg-surface: #f8fbff;
+  --bg-card: #ffffff;
+  --bg-soft: #e0f2fe;
+  --bg-soft-accent: #dbeafe;
+  --bg-warm-tint: #e0f2fe;
+  --border-soft: #bfdbfe;
+  --border-input: #93c5fd;
+  --text-main: #172554;
+  --text-strong: #0f172a;
+  --text-muted: #3b557a;
+  --text-accent: #1d4ed8;
+  --text-hero-highlight: #bae6fd;
+  --accent-primary: #1e3a8a;
+  --accent-primary-hover: #172554;
+  --accent-secondary: #2563eb;
+  --accent-highlight: #0284c7;
+  --accent-coral: #0ea5e9;
+  --hero-gradient: linear-gradient(135deg, #1e3a8a 0%, #2563eb 52%, #38bdf8 100%);
+  --banner-gradient: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 100%);
+  --dashboard-gradient: linear-gradient(90deg, #172554 0%, #1d4ed8 55%, #0ea5e9 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #dbeafe 0%, #e0f2fe 100%);
+  --footer-bg: #172554;
+  --footer-text: #bfdbfe;
+  --footer-accent: #7dd3fc;
+}
+
+[data-theme="red"] {
+  --bg-page: #fee2e2;
+  --bg-page-alt: #fff7f7;
+  --bg-surface: #fff9f9;
+  --bg-card: #ffffff;
+  --bg-soft: #ffe4e6;
+  --bg-soft-accent: #fecdd3;
+  --bg-warm-tint: #ffe4e6;
+  --border-soft: #fecaca;
+  --border-input: #fca5a5;
+  --text-main: #450a0a;
+  --text-strong: #3b0a0a;
+  --text-muted: #7f3a3a;
+  --text-accent: #b91c1c;
+  --text-hero-highlight: #fed7aa;
+  --accent-primary: #7f1d1d;
+  --accent-primary-hover: #5c1111;
+  --accent-secondary: #dc2626;
+  --accent-highlight: #e11d48;
+  --accent-coral: #f43f5e;
+  --hero-gradient: linear-gradient(135deg, #7f1d1d 0%, #dc2626 52%, #fb7185 100%);
+  --banner-gradient: linear-gradient(90deg, #b91c1c 0%, #fb7185 100%);
+  --dashboard-gradient: linear-gradient(90deg, #7f1d1d 0%, #b91c1c 55%, #f43f5e 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #fee2e2 0%, #ffe4e6 100%);
+  --footer-bg: #450a0a;
+  --footer-text: #fecaca;
+  --footer-accent: #fda4af;
+}
+
+[data-theme="chocolate"] {
+  --bg-page: #ede0d4;
+  --bg-page-alt: #fbf7f2;
+  --bg-surface: #fcf8f3;
+  --bg-card: #ffffff;
+  --bg-soft: #f3e8dc;
+  --bg-soft-accent: #e6ccb2;
+  --bg-warm-tint: #f5ebe0;
+  --border-soft: #ddc6b0;
+  --border-input: #caa88a;
+  --text-main: #2c1810;
+  --text-strong: #23120b;
+  --text-muted: #6f4e37;
+  --text-accent: #7f4f24;
+  --text-hero-highlight: #fde68a;
+  --accent-primary: #4a2c2a;
+  --accent-primary-hover: #331c1a;
+  --accent-secondary: #6d4c41;
+  --accent-highlight: #9c6644;
+  --accent-coral: #b08968;
+  --hero-gradient: linear-gradient(135deg, #3e2723 0%, #6d4c41 52%, #c68b59 100%);
+  --banner-gradient: linear-gradient(90deg, #5c3a21 0%, #b08968 100%);
+  --dashboard-gradient: linear-gradient(90deg, #3e2723 0%, #6d4c41 55%, #b08968 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #f3e8dc 0%, #e6ccb2 100%);
+  --footer-bg: #2c1810;
+  --footer-text: #e6ccb2;
+  --footer-accent: #ddb892;
+}
+
+[data-theme="cyber"] {
+  --bg-page: #070b14;
+  --bg-page-alt: #0b1020;
+  --bg-surface: #111827;
+  --bg-card: #161f33;
+  --bg-soft: #1e293b;
+  --bg-soft-accent: #1e293b;
+  --bg-warm-tint: #172554;
+  --border-soft: #283548;
+  --border-input: #334155;
+  --text-main: #f1f5f9;
+  --text-strong: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-accent: #38bdf8;
+  --text-hero-highlight: #67e8f9;
+  --accent-primary: #4f46e5;
+  --accent-primary-hover: #4338ca;
+  --accent-secondary: #0891b2;
+  --accent-highlight: #22d3ee;
+  --accent-coral: #6366f1;
+  --hero-gradient: linear-gradient(135deg, #0f172a 0%, #4338ca 50%, #06b6d4 100%);
+  --banner-gradient: linear-gradient(90deg, #312e81 0%, #0891b2 100%);
+  --dashboard-gradient: linear-gradient(90deg, #0f172a 0%, #4338ca 55%, #06b6d4 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #1e1b4b 0%, #164e63 100%);
+  --footer-bg: #030712;
+  --footer-text: #cbd5e1;
+  --footer-accent: #22d3ee;
+}
+
+[data-theme="quantum"] {
+  --bg-page: #d1fae5;
+  --bg-page-alt: #f2fbf7;
+  --bg-surface: #f7fcfa;
+  --bg-card: #ffffff;
+  --bg-soft: #e2f6ef;
+  --bg-soft-accent: #ccfbf1;
+  --bg-warm-tint: #e6fffa;
+  --border-soft: #99f6e4;
+  --border-input: #5eead4;
+  --text-main: #0f172a;
+  --text-strong: #0f172a;
+  --text-muted: #335c58;
+  --text-accent: #0f766e;
+  --text-hero-highlight: #a7f3d0;
+  --accent-primary: #0f172a;
+  --accent-primary-hover: #020617;
+  --accent-secondary: #0d9488;
+  --accent-highlight: #059669;
+  --accent-coral: #14b8a6;
+  --hero-gradient: linear-gradient(135deg, #0f172a 0%, #0f766e 52%, #10b981 100%);
+  --banner-gradient: linear-gradient(90deg, #0f766e 0%, #10b981 100%);
+  --dashboard-gradient: linear-gradient(90deg, #0f172a 0%, #0f766e 55%, #10b981 100%);
+  --sidebar-card-gradient: linear-gradient(135deg, #ccfbf1 0%, #d1fae5 100%);
+  --footer-bg: #0f172a;
+  --footer-text: #99f6e4;
+  --footer-accent: #34d399;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--bg-page);
+  --color-foreground: var(--text-main);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg-page);
+  color: var(--text-main);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }

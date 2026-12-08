@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { createWantedRequest } from "@/lib/marketplace";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 export default function WantedPage() {
   const router = useRouter();
@@ -57,20 +58,23 @@ export default function WantedPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FFF9F3] px-5 py-10 text-[#542F62]">
+    <main className="min-h-screen bg-[var(--bg-page-alt)] px-5 py-10 text-[var(--text-main)] transition-colors duration-300">
       <div className="mx-auto max-w-2xl">
-        <Link href="/" className="text-sm font-bold hover:text-[#AF68A2]">
-          ← Back to ShareShelf
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/" className="text-sm font-bold hover:text-[var(--accent-highlight)]">
+            ← Back to ShareShelf
+          </Link>
+          <ThemeSwitcher />
+        </div>
 
-        <div className="mt-6 rounded-3xl border border-[#EADDE8] bg-white p-6 shadow-sm sm:p-9">
+        <div className="mt-6 rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-6 shadow-sm sm:p-9">
           {submitted ? (
             <div className="py-10 text-center">
               <div className="text-5xl">🎉</div>
               <h1 className="mt-4 text-2xl font-extrabold">
                 Your wanted request is live!
               </h1>
-              <p className="mt-2 text-sm text-[#765B83]">
+              <p className="mt-2 text-sm text-[var(--text-muted)]">
                 Students across campus can now see it under Looking For on the
                 homepage.
               </p>
@@ -78,13 +82,13 @@ export default function WantedPage() {
                 <button
                   type="button"
                   onClick={() => router.push("/")}
-                  className="rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+                  className="rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
                 >
                   View Homepage
                 </button>
                 <Link
                   href="/dashboard"
-                  className="rounded-xl border border-[#DCCBDD] px-6 py-3 text-sm font-bold text-[#542F62] hover:bg-[#F3E4F2]"
+                  className="rounded-xl border border-[var(--border-input)] px-6 py-3 text-sm font-bold text-[var(--text-main)] hover:bg-[var(--bg-soft)]"
                 >
                   Manage in Dashboard
                 </Link>
@@ -99,14 +103,14 @@ export default function WantedPage() {
                   Post a Request
                 </h1>
 
-                <p className="mt-2 text-sm leading-6 text-[#765B83]">
+                <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
                   Can&apos;t find what you need? Tell the campus community what
                   you&apos;re looking for.
                 </p>
               </div>
 
               {!authLoading && !user && (
-                <div className="mb-6 rounded-xl border border-[#E8B8B8] bg-[#FCE9E8] p-4 text-sm text-[#542F62]">
+                <div className="mb-6 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-warm-tint)] p-4 text-sm text-[var(--text-main)]">
                   You&apos;re not logged in yet. Please{" "}
                   <Link href="/login" className="font-bold underline">
                     log in or sign up
@@ -126,7 +130,7 @@ export default function WantedPage() {
                     onChange={(e) => setItemName(e.target.value)}
                     placeholder="e.g. Scientific Calculator"
                     required
-                    className="w-full rounded-xl border border-[#DCCBDD] bg-[#FFFCFA] px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2] focus:ring-2 focus:ring-[#AF68A2]/20"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   />
                 </div>
 
@@ -138,7 +142,7 @@ export default function WantedPage() {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCCBDD] bg-[#FFFCFA] px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   >
                     <option>Books</option>
                     <option>Electronics</option>
@@ -165,8 +169,8 @@ export default function WantedPage() {
                           onClick={() => setType(option)}
                           className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${
                             type === option
-                              ? "border-[#542F62] bg-[#542F62] text-white"
-                              : "border-[#DCCBDD] bg-[#FFFCFA] text-[#765B83] hover:bg-[#F3E4F2]"
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                              : "border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:bg-[var(--bg-soft)]"
                           }`}
                         >
                           {option === "Borrow" && "🤝 "}
@@ -191,7 +195,7 @@ export default function WantedPage() {
                     rows={4}
                     required
                     placeholder="Describe what you need, why you need it, and any specific requirements..."
-                    className="w-full resize-y rounded-xl border border-[#DCCBDD] bg-[#FFFCFA] px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2] focus:ring-2 focus:ring-[#AF68A2]/20"
+                    className="w-full resize-y rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   />
                 </div>
 
@@ -204,11 +208,11 @@ export default function WantedPage() {
                     type="date"
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCCBDD] bg-[#FFFCFA] px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2]"
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                   />
                 </div>
 
-                <div className="rounded-xl bg-[#F3E4F2] p-4 text-sm leading-6 text-[#542F62]">
+                <div className="rounded-xl bg-[var(--bg-soft)] p-4 text-sm leading-6 text-[var(--text-main)]">
                   <strong>📣 Your request will be visible on ShareShelf.</strong>
                   <br />
                   Other students who have the item can contact you or list it
@@ -216,7 +220,7 @@ export default function WantedPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-xl border border-[#E8B8B8] bg-[#FCE9E8] p-3 text-sm font-semibold text-[#8B2E3A]">
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">
                     {error}
                   </div>
                 )}
@@ -224,7 +228,7 @@ export default function WantedPage() {
                 <button
                   type="submit"
                   disabled={!user || submitting}
-                  className="w-full rounded-xl bg-[#542F62] px-5 py-4 font-bold text-white transition hover:bg-[#3E214B] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-xl bg-[var(--accent-primary)] px-5 py-4 font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? "Posting..." : "Post My Request"}
                 </button>

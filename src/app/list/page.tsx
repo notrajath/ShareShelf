@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { createListing } from "@/lib/marketplace";
 import { uploadListingImage } from "@/lib/storage";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const VALID_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
 
@@ -113,65 +114,68 @@ function ListItemFormContent() {
   }
 
   const inputStyle =
-    "w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10";
+    "w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-highlight)]";
 
-  const labelStyle = "block text-sm font-bold text-[#35283A] mb-2";
+  const labelStyle = "block text-sm font-bold text-[var(--text-strong)] mb-2";
 
   return (
-    <main className="min-h-screen bg-[#FFF9F3] px-5 py-10">
-      <nav className="max-w-7xl mx-auto flex justify-between items-center mb-10">
-        <Link href="/" className="text-2xl font-black text-[#542F62]">
-          Share<span className="text-[#AF68A2]">Shelf.</span>
+    <main className="min-h-screen bg-[var(--bg-page-alt)] px-5 py-10 transition-colors duration-300">
+      <nav className="max-w-7xl mx-auto flex justify-between items-center gap-3 mb-10">
+        <Link href="/" className="text-2xl font-black text-[var(--text-main)]">
+          Share<span className="text-[var(--accent-highlight)]">Shelf.</span>
         </Link>
 
-        <Link
-          href="/"
-          className="text-sm font-bold text-[#542F62] hover:text-[#8B5D91]"
-        >
-          ← Back to Home
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeSwitcher />
+          <Link
+            href="/"
+            className="text-sm font-bold text-[var(--text-main)] hover:text-[var(--accent-highlight)]"
+          >
+            ← Back to Home
+          </Link>
+        </div>
       </nav>
 
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[1.5fr_1fr] gap-8">
         <section>
           <div className="mb-8">
-            <p className="text-sm font-bold uppercase tracking-widest text-[#8B5D91]">
+            <p className="text-sm font-bold uppercase tracking-widest text-[var(--text-accent)]">
               Share with your campus
             </p>
 
-            <h1 className="text-3xl md:text-4xl font-black text-[#542F62] mt-2">
+            <h1 className="text-3xl md:text-4xl font-black text-[var(--text-main)] mt-2">
               List an Item
             </h1>
 
-            <p className="text-[#756879] mt-3">
+            <p className="text-[var(--text-muted)] mt-3">
               Give something you own a second life by sharing it with another student.
             </p>
           </div>
 
-          <div className="bg-white border border-[#E8D9E5] rounded-3xl p-6 md:p-8 shadow-sm">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-soft)] rounded-3xl p-6 md:p-8 shadow-sm">
             {submitted ? (
               <div className="text-center py-12">
                 <div className="text-5xl mb-5">🎉</div>
 
-                <h2 className="text-2xl font-black text-[#542F62]">
+                <h2 className="text-2xl font-black text-[var(--text-main)]">
                   Item listed successfully!
                 </h2>
 
-                <p className="text-[#756879] mt-3">
+                <p className="text-[var(--text-muted)] mt-3">
                   Your item is now live on ShareShelf for students across campus.
                 </p>
 
                 <div className="mt-7 flex flex-wrap justify-center gap-3">
                   <Link
                     href="/"
-                    className="inline-block bg-[#542F62] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#3E214B]"
+                    className="inline-block bg-[var(--accent-primary)] text-white px-6 py-3 rounded-xl font-bold hover:opacity-90"
                   >
                     View Homepage
                   </Link>
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-block border border-[#D9C6D8] text-[#542F62] px-6 py-3 rounded-xl font-bold hover:bg-[#F5EDF5]"
+                    className="inline-block border border-[var(--border-input)] text-[var(--text-main)] px-6 py-3 rounded-xl font-bold hover:bg-[var(--bg-soft)]"
                   >
                     List Another Item
                   </button>
@@ -180,7 +184,7 @@ function ListItemFormContent() {
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
                 {!authLoading && !user && (
-                  <div className="rounded-xl bg-[#FCE9E8] border border-[#E8B8B8] p-4 text-sm text-[#542F62]">
+                  <div className="rounded-xl bg-[var(--bg-warm-tint)] border border-[var(--border-soft)] p-4 text-sm text-[var(--text-main)]">
                     You&apos;re not logged in yet. Please{" "}
                     <Link href="/login" className="font-bold underline">
                       log in or sign up
@@ -193,7 +197,7 @@ function ListItemFormContent() {
                 <div>
                   <label className={labelStyle}>Item Photo (max 5 MB)</label>
 
-                  <label className="block cursor-pointer border-2 border-dashed border-[#D9C6D8] rounded-2xl p-6 text-center bg-[#FFF9F3] hover:bg-[#F5EDF5] transition">
+                  <label className="block cursor-pointer border-2 border-dashed border-[var(--border-input)] rounded-2xl p-6 text-center bg-[var(--bg-page-alt)] hover:bg-[var(--bg-soft)] transition">
                     {imagePreview ? (
                       <img
                         src={imagePreview}
@@ -203,10 +207,10 @@ function ListItemFormContent() {
                     ) : (
                       <>
                         <div className="text-4xl mb-3">📷</div>
-                        <p className="font-bold text-[#542F62]">
+                        <p className="font-bold text-[var(--text-main)]">
                           Upload an item photo
                         </p>
-                        <p className="text-sm text-[#756879] mt-1">
+                        <p className="text-sm text-[var(--text-muted)] mt-1">
                           Click to choose an image
                         </p>
                       </>
@@ -296,8 +300,8 @@ function ListItemFormContent() {
                         onClick={() => setSharingType(type)}
                         className={`border rounded-xl p-4 text-left font-bold transition ${
                           sharingType === type
-                            ? "bg-[#542F62] text-white border-[#542F62]"
-                            : "bg-white text-[#35283A] border-[#D9C6D8] hover:bg-[#F5EDF5]"
+                            ? "bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]"
+                            : "bg-[var(--bg-card)] text-[var(--text-strong)] border-[var(--border-input)] hover:bg-[var(--bg-soft)]"
                         }`}
                       >
                         {type}
@@ -320,21 +324,21 @@ function ListItemFormContent() {
                 </div>
 
                 {/* BIDDING */}
-                <div className="bg-[#F5EDF5] rounded-2xl p-5">
+                <div className="bg-[var(--bg-soft)] rounded-2xl p-5">
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={bidding}
                       onChange={(e) => setBidding(e.target.checked)}
-                      className="mt-1 accent-[#542F62]"
+                      className="mt-1 accent-[var(--accent-primary)]"
                     />
 
                     <div>
-                      <p className="font-bold text-[#542F62]">
+                      <p className="font-bold text-[var(--text-main)]">
                         Enable offers / bidding
                       </p>
 
-                      <p className="text-sm text-[#756879] mt-1">
+                      <p className="text-sm text-[var(--text-muted)] mt-1">
                         Let interested students make an offer.
                       </p>
                     </div>
@@ -354,7 +358,7 @@ function ListItemFormContent() {
                 </div>
 
                 {error && (
-                  <p className="bg-[#FCE9E8] text-[#8B2E3A] rounded-xl p-3 text-sm font-semibold">
+                  <p className="bg-red-50 text-red-700 border border-red-200 rounded-xl p-3 text-sm font-semibold">
                     {error}
                   </p>
                 )}
@@ -362,7 +366,7 @@ function ListItemFormContent() {
                 <button
                   type="submit"
                   disabled={!user || submitting}
-                  className="w-full bg-[#542F62] text-white py-4 rounded-xl font-bold hover:bg-[#3E214B] transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-[var(--accent-primary)] text-white py-4 rounded-xl font-bold hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? "Publishing..." : "Publish Listing"}
                 </button>
@@ -373,16 +377,19 @@ function ListItemFormContent() {
 
         {/* PREVIEW */}
         <aside className="lg:sticky lg:top-24 h-fit">
-          <div className="bg-white border border-[#E8D9E5] rounded-3xl overflow-hidden shadow-sm">
-            <div className="bg-[#542F62] text-white p-5">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-soft)] rounded-3xl overflow-hidden shadow-sm">
+            <div
+              className="text-white p-5"
+              style={{ background: "var(--dashboard-gradient)" }}
+            >
               <h2 className="font-black text-xl">Live Preview</h2>
-              <p className="text-[#EBD9EC] text-sm mt-1">
+              <p className="text-white/85 text-sm mt-1">
                 Preview your item
               </p>
             </div>
 
             <div className="p-5">
-              <div className="h-56 bg-[#F5EDF5] rounded-2xl flex items-center justify-center overflow-hidden">
+              <div className="h-56 bg-[var(--bg-soft)] rounded-2xl flex items-center justify-center overflow-hidden">
                 {imagePreview ? (
                   <img
                     src={imagePreview}
@@ -394,34 +401,34 @@ function ListItemFormContent() {
                 )}
               </div>
 
-              <span className="inline-block mt-4 bg-[#F5EDF5] text-[#542F62] text-xs font-bold px-3 py-1 rounded-full">
+              <span className="inline-block mt-4 bg-[var(--bg-soft)] text-[var(--text-main)] text-xs font-bold px-3 py-1 rounded-full">
                 {category || "Category"}
               </span>
 
-              <h3 className="text-xl font-black text-[#542F62] mt-3">
+              <h3 className="text-xl font-black text-[var(--text-main)] mt-3">
                 {itemName || "Your Item Name"}
               </h3>
 
-              <p className="text-[#756879] text-sm mt-2">
+              <p className="text-[var(--text-muted)] text-sm mt-2">
                 {description || "Your description will appear here."}
               </p>
 
               <div className="flex justify-between items-center mt-5">
                 <div>
-                  <p className="text-xs text-[#756879]">Sharing Type</p>
-                  <p className="font-bold text-[#35283A]">{sharingType}</p>
+                  <p className="text-xs text-[var(--text-muted)]">Sharing Type</p>
+                  <p className="font-bold text-[var(--text-strong)]">{sharingType}</p>
                 </div>
 
                 <div className="text-right">
-                  <p className="text-xs text-[#756879]">Price</p>
-                  <p className="font-black text-[#542F62]">
+                  <p className="text-xs text-[var(--text-muted)]">Price</p>
+                  <p className="font-black text-[var(--text-main)]">
                     {price ? `₹${price}` : sharingType === "Giveaway" ? "Free" : "Not set"}
                   </p>
                 </div>
               </div>
 
               {bidding && (
-                <div className="mt-4 bg-[#FCE9E8] text-[#542F62] p-3 rounded-xl text-sm font-bold">
+                <div className="mt-4 bg-[var(--bg-warm-tint)] text-[var(--text-main)] p-3 rounded-xl text-sm font-bold">
                   💬 Offers / bidding enabled
                 </div>
               )}
@@ -437,7 +444,7 @@ export default function ListItemPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-[#FFF9F3] flex items-center justify-center p-6 text-[#542F62] font-bold">
+        <main className="min-h-screen bg-[var(--bg-page-alt)] flex items-center justify-center p-6 text-[var(--text-main)] font-bold">
           Loading listing form...
         </main>
       }

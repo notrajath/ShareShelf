@@ -100,15 +100,15 @@ export default function WantedRequestsSection() {
     <section className="mx-auto max-w-7xl px-6 pb-20">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#8A4E82]">
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-[var(--text-accent)]">
             Reverse Marketplace
           </p>
 
-          <h2 className="mt-2 text-3xl font-black text-[#542F62]">
+          <h2 className="mt-2 text-3xl font-black text-[var(--text-main)]">
             Looking For 🔎
           </h2>
 
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[#6D5578]">
+          <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--text-muted)]">
             Need something? See what other students are looking for, respond by
             email, or list the item directly.
           </p>
@@ -116,7 +116,7 @@ export default function WantedRequestsSection() {
 
         <Link
           href="/wanted"
-          className="rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#3E214B]"
+          className="rounded-xl bg-[var(--accent-primary)] px-5 py-3 text-sm font-bold text-white transition hover:opacity-90"
         >
           + Post a Request
         </Link>
@@ -130,10 +130,10 @@ export default function WantedRequestsSection() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search wanted items..."
-              className="w-full sm:max-w-sm rounded-xl border border-[#EBD5D9] bg-[#FFF9F3] px-4 py-2.5 text-sm text-[#542F62] placeholder:text-[#8E7389] outline-none focus:border-[#AF68A2]"
+              className="w-full sm:max-w-sm rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-highlight)]"
             />
 
-            <span className="text-xs font-bold text-[#6D55A1]">
+            <span className="text-xs font-bold text-[var(--text-accent)]">
               {filteredRequests.length}{" "}
               {filteredRequests.length === 1 ? "request" : "requests"} open
             </span>
@@ -147,8 +147,8 @@ export default function WantedRequestsSection() {
                 onClick={() => setActiveCategory(category)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   activeCategory === category
-                    ? "bg-[#6D55A1] text-white"
-                    : "border border-[#EBD5D9] bg-[#FFF9F3] text-[#542F62] hover:border-[#D8869D]"
+                    ? "bg-[var(--accent-secondary)] text-white"
+                    : "border border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent-coral)]"
                 }`}
               >
                 {category}
@@ -159,29 +159,29 @@ export default function WantedRequestsSection() {
       )}
 
       {loading ? (
-        <div className="h-44 rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] animate-pulse" />
+        <div className="h-44 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] animate-pulse" />
       ) : openRequests.length === 0 ? (
-        <div className="rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] p-8 text-center">
+        <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-8 text-center">
           <div className="text-4xl">🔎</div>
 
-          <h3 className="mt-3 font-extrabold text-[#542F62]">
+          <h3 className="mt-3 font-extrabold text-[var(--text-main)]">
             No requests posted yet
           </h3>
 
-          <p className="mt-2 text-sm text-[#765B83]">
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
             Be the first to post something you&apos;re looking for!
           </p>
 
           <Link
             href="/wanted"
-            className="mt-4 inline-block font-bold text-[#6D55A1] hover:underline"
+            className="mt-4 inline-block font-bold text-[var(--text-accent)] hover:underline"
           >
             Post the first request →
           </Link>
         </div>
       ) : filteredRequests.length === 0 ? (
-        <div className="rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] p-8 text-center">
-          <p className="font-bold text-[#542F62]">
+        <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-8 text-center">
+          <p className="font-bold text-[var(--text-main)]">
             No wanted requests match your filter
           </p>
           <button
@@ -190,7 +190,7 @@ export default function WantedRequestsSection() {
               setSearch("");
               setActiveCategory("All");
             }}
-            className="mt-3 text-xs font-bold text-[#6D55A1] underline"
+            className="mt-3 text-xs font-bold text-[var(--text-accent)] underline"
           >
             Clear filters
           </button>
@@ -213,36 +213,36 @@ export default function WantedRequestsSection() {
             return (
               <article
                 key={request.id}
-                className="flex flex-col rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                className="flex flex-col rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                  <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
                     {request.category}
                   </span>
 
-                  <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                     {request.type}
                   </span>
                 </div>
 
-                <h3 className="mt-4 text-xl font-extrabold text-[#542F62]">
+                <h3 className="mt-4 text-xl font-extrabold text-[var(--text-main)]">
                   {request.itemName}
                 </h3>
 
-                <p className="mt-3 min-h-16 text-sm leading-6 text-[#6D5578]">
+                <p className="mt-3 min-h-16 text-sm leading-6 text-[var(--text-muted)]">
                   {request.description}
                 </p>
 
                 {request.deadline && (
-                  <p className="mt-3 text-xs font-semibold text-[#8A4E82]">
+                  <p className="mt-3 text-xs font-semibold text-[var(--text-accent)]">
                     📅 Needed by: {request.deadline}
                   </p>
                 )}
 
-                <div className="mt-auto border-t border-[#EBD5D9] pt-4">
-                  <p className="text-xs text-[#765B83]">Posted by</p>
+                <div className="mt-auto border-t border-[var(--border-soft)] pt-4">
+                  <p className="text-xs text-[var(--text-muted)]">Posted by</p>
 
-                  <p className="mt-1 font-bold text-[#542F62]">
+                  <p className="mt-1 font-bold text-[var(--text-main)]">
                     {request.requesterName}
                   </p>
 
@@ -250,7 +250,7 @@ export default function WantedRequestsSection() {
                     <button
                       type="button"
                       onClick={() => void handleFulfill(request.id)}
-                      className="mt-4 block w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-center text-sm font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                      className="mt-4 block w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-center text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                     >
                       ✓ Mark as Fulfilled
                     </button>
@@ -261,14 +261,14 @@ export default function WantedRequestsSection() {
                           href={`mailto:${request.requesterEmail}?subject=${encodeURIComponent(
                             `Response to your ShareShelf request: ${request.itemName}`
                           )}`}
-                          className="flex-1 rounded-xl bg-[#AF68A2] px-3 py-2.5 text-center text-xs font-bold text-white transition hover:bg-[#92528A]"
+                          className="flex-1 rounded-xl bg-[var(--accent-highlight)] px-3 py-2.5 text-center text-xs font-bold text-white transition hover:opacity-90"
                         >
                           I Have This — Email
                         </a>
                       )}
                       <Link
                         href={prefillHref}
-                        className="flex-1 rounded-xl border border-[#D9C6D8] bg-white px-3 py-2.5 text-center text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                        className="flex-1 rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-center text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                       >
                         + List Item
                       </Link>

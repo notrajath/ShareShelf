@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { createItemRequest, fetchListingById } from "@/lib/marketplace";
 import type { Listing } from "@/lib/types";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 function RequestPageContent() {
   const searchParams = useSearchParams();
@@ -109,15 +110,15 @@ function RequestPageContent() {
 
   if (success) {
     return (
-      <main className="min-h-screen bg-[#F9E5D5] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-[#FFF9F3] rounded-3xl border border-[#EBD5D9] shadow-xl p-10 text-center">
+      <main className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center p-6 transition-colors duration-300">
+        <div className="max-w-lg w-full bg-[var(--bg-surface)] rounded-3xl border border-[var(--border-soft)] shadow-xl p-10 text-center">
           <div className="text-6xl mb-5">🎉</div>
 
-          <h1 className="text-3xl font-black text-[#542F62]">
+          <h1 className="text-3xl font-black text-[var(--text-main)]">
             Request sent successfully!
           </h1>
 
-          <p className="text-[#6D55A1] mt-4 leading-7">
+          <p className="text-[var(--text-muted)] mt-4 leading-7">
             Your request for <strong>{itemName}</strong> has been saved.
             You can chat with the owner and view pickup details once accepted
             from your dashboard.
@@ -126,14 +127,14 @@ function RequestPageContent() {
           <div className="flex flex-col sm:flex-row gap-3 mt-8">
             <Link
               href="/dashboard"
-              className="flex-1 bg-[#6D55A1] text-white py-3 rounded-xl font-bold hover:bg-[#542F62] transition"
+              className="flex-1 bg-[var(--accent-secondary)] text-white py-3 rounded-xl font-bold hover:opacity-90 transition"
             >
               Go to Dashboard
             </Link>
 
             <Link
               href="/"
-              className="flex-1 border border-[#D9C2D8] text-[#542F62] py-3 rounded-xl font-bold hover:bg-[#F6E1E9] transition"
+              className="flex-1 border border-[var(--border-input)] text-[var(--text-main)] py-3 rounded-xl font-bold hover:bg-[var(--bg-soft)] transition"
             >
               Back to Home
             </Link>
@@ -144,37 +145,40 @@ function RequestPageContent() {
   }
 
   return (
-    <main className="min-h-screen bg-[#F9E5D5] text-[#542F62] p-6">
+    <main className="min-h-screen bg-[var(--bg-page)] text-[var(--text-main)] p-6 transition-colors duration-300">
       <div className="max-w-2xl mx-auto py-10">
-        <Link
-          href="/"
-          className="text-[#6D55A1] font-bold hover:text-[#AF68A2]"
-        >
-          ← Back to ShareShelf
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="text-[var(--accent-secondary)] font-bold hover:text-[var(--accent-highlight)]"
+          >
+            ← Back to ShareShelf
+          </Link>
+          <ThemeSwitcher />
+        </div>
 
-        <div className="bg-[#FFF9F3] border border-[#EBD5D9] rounded-3xl shadow-lg p-8 md:p-10 mt-6">
-          <p className="text-xs font-black tracking-[0.2em] text-[#AF68A2]">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-soft)] rounded-3xl shadow-lg p-8 md:p-10 mt-6">
+          <p className="text-xs font-black tracking-[0.2em] text-[var(--text-accent)]">
             CONNECT WITH YOUR CAMPUS
           </p>
 
-          <h1 className="text-3xl font-black mt-3 text-[#542F62]">
+          <h1 className="text-3xl font-black mt-3 text-[var(--text-main)]">
             {supportsOffers ? "Request or Make an Offer" : "Request an Item"}
           </h1>
 
-          <div className="bg-[#F6E1E9] rounded-2xl p-5 mt-6">
-            <p className="text-sm font-bold text-[#6D55A1]">
+          <div className="bg-[var(--bg-soft-accent)] rounded-2xl p-5 mt-6">
+            <p className="text-sm font-bold text-[var(--text-accent)]">
               ITEM YOU&apos;RE REQUESTING
             </p>
-            <h2 className="text-xl font-black text-[#542F62] mt-2">
+            <h2 className="text-xl font-black text-[var(--text-main)] mt-2">
               {loadingListing ? "Loading item..." : itemName}
             </h2>
             {listing ? (
-              <p className="text-sm text-[#6D55A1] mt-1">
+              <p className="text-sm text-[var(--text-muted)] mt-1">
                 Listed by <strong>{listing.ownerName}</strong> ({listing.mode} · {listing.price})
               </p>
             ) : !loadingListing ? (
-              <p className="text-xs text-[#8B2E3A] mt-1">
+              <p className="text-xs text-red-700 mt-1">
                 Please select a valid listing from the homepage to send a request.
               </p>
             ) : null}
@@ -182,11 +186,11 @@ function RequestPageContent() {
 
           {!authLoading &&
             (user ? (
-              <div className="mt-5 bg-[#F9E5D5] rounded-xl p-4 text-sm text-[#542F62]">
+              <div className="mt-5 bg-[var(--bg-soft)] rounded-xl p-4 text-sm text-[var(--text-main)]">
                 Requesting as <strong>{user.name}</strong> ({user.email})
               </div>
             ) : (
-              <div className="mt-5 bg-[#FCE9E8] rounded-xl p-4 text-sm text-[#542F62]">
+              <div className="mt-5 bg-[var(--bg-warm-tint)] rounded-xl p-4 text-sm text-[var(--text-main)]">
                 You&apos;re not logged in. Please log in to submit a request.
                 <Link
                   href="/login"
@@ -198,7 +202,7 @@ function RequestPageContent() {
             ))}
 
           {isOwnListing && (
-            <div className="mt-5 bg-[#FFF0D9] border border-[#E8CFA0] rounded-xl p-4 text-sm text-[#542F62]">
+            <div className="mt-5 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
               This is your own listing. You can manage incoming requests from your{" "}
               <Link href="/dashboard" className="font-bold underline">
                 Dashboard
@@ -224,13 +228,13 @@ function RequestPageContent() {
                 onChange={(e) => setDuration(e.target.value)}
                 required
                 placeholder="e.g. 3 days, one week, until Friday"
-                className="w-full rounded-xl border border-[#D9C2D8] bg-white px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2]"
+                className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
               />
             </div>
 
             {supportsOffers && (
-              <div className="rounded-2xl bg-[#FFF0D9]/60 border border-[#E8CFA0] p-4">
-                <label className="block font-bold text-[#542F62] mb-2">
+              <div className="rounded-2xl bg-[var(--bg-warm-tint)] border border-[var(--border-soft)] p-4">
+                <label className="block font-bold text-[var(--text-main)] mb-2">
                   💬 Propose an Offer / Bid (optional)
                 </label>
 
@@ -238,9 +242,9 @@ function RequestPageContent() {
                   value={offerAmount}
                   onChange={(e) => setOfferAmount(e.target.value)}
                   placeholder="e.g. ₹40 total, or Exchange for Physics textbook"
-                  className="w-full rounded-xl border border-[#D9C2D8] bg-white px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2]"
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                 />
-                <p className="mt-2 text-xs text-[#765B83]">
+                <p className="mt-2 text-xs text-[var(--text-muted)]">
                   The owner enabled offers on this item—suggest a price or swap!
                 </p>
               </div>
@@ -257,12 +261,12 @@ function RequestPageContent() {
                 required
                 rows={5}
                 placeholder="Tell the owner why you need this item or when you can collect it..."
-                className="w-full rounded-xl border border-[#D9C2D8] bg-white px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2] resize-none"
+                className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)] resize-none"
               />
             </div>
 
             {error && (
-              <div className="bg-[#FCE9E8] border border-[#E8B8B8] text-[#8B2E3A] rounded-xl p-3 text-sm font-semibold">
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm font-semibold">
                 {error}
               </div>
             )}
@@ -270,7 +274,7 @@ function RequestPageContent() {
             <button
               type="submit"
               disabled={!user || !listing || isOwnListing || isUnavailable || submitting}
-              className="w-full bg-[#6D55A1] text-white py-4 rounded-xl font-black hover:bg-[#542F62] transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full bg-[var(--accent-secondary)] text-white py-4 rounded-xl font-black hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting
                 ? "Sending..."
@@ -289,7 +293,7 @@ export default function RequestPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-[#F9E5D5] flex items-center justify-center p-6 text-[#542F62] font-bold">
+        <main className="min-h-screen bg-[var(--bg-page)] flex items-center justify-center p-6 text-[var(--text-main)] font-bold">
           Loading request details...
         </main>
       }
