@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login, signup } from "@/lib/localAuth";
+import { ensureDemoData, loginAsDemoStudent } from "@/lib/demoSeed";
 
 export default function LoginPage() {
   const [isSignup, setIsSignup] = useState(false);
@@ -11,9 +12,38 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   const router = useRouter();
+
+  async function handleDemoLogin(which: "studentA" | "studentB") {
+    setError("");
+    setNotice("");
+    setLoading(true);
+    try {
+      await loginAsDemoStudent(which);
+      router.push("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo login failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetDemo() {
+    setError("");
+    setNotice("");
+    setLoading(true);
+    try {
+      await ensureDemoData(true);
+      setNotice("Demo accounts, listings, and requests have been reset.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reset failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -176,9 +206,43 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <div className="mt-8 rounded-xl bg-[#F5EDF5] p-4 text-sm text-[#542F62]">
-            <strong>Local prototype:</strong> Accounts are stored in this browser.
-            This is for demonstration only, not secure production authentication.
+          <div className="mt-8 rounded-2xl bg-[#F5EDF5] p-4 text-sm text-[#542F62]">
+            <p className="font-bold">Quick DTL Demo Mode</p>
+            <p className="mt-1 text-xs text-[#756879]">
+              Try a 2-student lending &amp; requesting flow instantly (accounts
+              are stored locally in this browser).
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleDemoLogin("studentA")}
+                className="rounded-lg bg-[#542F62] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#3E214B] disabled:opacity-60"
+              >
+                Demo as Aarav (Lender)
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleDemoLogin("studentB")}
+                className="rounded-lg bg-[#AF68A2] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#92528A] disabled:opacity-60"
+              >
+                Demo as Maya (Borrower)
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleResetDemo}
+                className="rounded-lg border border-[#D9C6D8] bg-white px-3 py-2 text-xs font-bold text-[#542F62] transition hover:bg-[#FFF9F3] disabled:opacity-60"
+              >
+                Reset Demo Data
+              </button>
+            </div>
+            {notice && (
+              <p className="mt-2 text-xs font-semibold text-green-700">
+                {notice}
+              </p>
+            )}
           </div>
         </div>
       </div>

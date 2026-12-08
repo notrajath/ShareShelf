@@ -1,3 +1,9 @@
+import {
+  notifyStorageChange,
+  readCachedJson,
+  useLocalStorageValue,
+} from "@/lib/localStoreSync";
+
 export type WantedRequest = {
   id: string;
   itemName: string;
@@ -13,22 +19,24 @@ export type WantedRequest = {
 };
 
 const WANTED_KEY = "shareshelf-wanted-requests";
+const EMPTY_WANTED: WantedRequest[] = [];
 
 export function getWantedRequests(): WantedRequest[] {
-  if (typeof window === "undefined") return [];
+  return readCachedJson<WantedRequest[]>(WANTED_KEY, EMPTY_WANTED);
+}
 
-  try {
-    return JSON.parse(localStorage.getItem(WANTED_KEY) || "[]");
-  } catch {
-    return [];
-  }
+export function useWantedRequests(): WantedRequest[] {
+  return useLocalStorageValue<WantedRequest[]>(WANTED_KEY, EMPTY_WANTED);
 }
 
 export function saveWantedRequest(request: WantedRequest) {
   const requests = getWantedRequests();
-  requests.unshift(request);
 
-  localStorage.setItem(WANTED_KEY, JSON.stringify(requests));
+  localStorage.setItem(
+    WANTED_KEY,
+    JSON.stringify([request, ...requests])
+  );
+  notifyStorageChange();
 }
 
 export function updateWantedRequestStatus(
@@ -40,4 +48,12 @@ export function updateWantedRequestStatus(
   );
 
   localStorage.setItem(WANTED_KEY, JSON.stringify(requests));
+  notifyStorageChange();
+}
+
+export function deleteWantedRequest(id: string) {
+  const requests = getWantedRequests().filter((request) => request.id !== id);
+
+  localStorage.setItem(WANTED_KEY, JSON.stringify(requests));
+  notifyStorageChange();
 }

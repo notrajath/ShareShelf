@@ -1,77 +1,132 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getListings } from "@/lib/localListings";
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { logout, useCurrentUser } from "@/lib/localAuth";
 import {
-  getRequests,
+  deleteListing,
+  LocalListing,
+  updateListing,
+  useListings,
+} from "@/lib/localListings";
+import {
+  deleteRequest,
+  LocalRequest,
   updateRequestStatus,
+  useRequests,
 } from "@/lib/localRequests";
+import {
+  deleteWantedRequest,
+  updateWantedRequestStatus,
+  useWantedRequests,
+} from "@/lib/localWantedRequests";
 
-type User = {
-  id?: string;
-  name?: string;
-  email?: string;
-  [key: string]: any;
-};
+type DashboardTab =
+  | "Overview"
+  | "My Listings"
+  | "Requests Received"
+  | "My Requests"
+  | "My Wanted"
+  | "Profile";
 
-type RequestItem = {
-  id: string;
-  itemName: string;
-  listingId?: string | null;
-  ownerId?: string | null;
-  ownerName?: string;
-  ownerEmail?: string;
-  requesterId?: string;
-  requesterName?: string;
-  requesterEmail?: string;
-  duration?: string;
-  message?: string;
-  status: "Pending" | "Accepted" | "Rejected";
-  createdAt?: string;
-};
+const LISTING_CATEGORIES = [
+  "Books",
+  "Electronics",
+  "Stationery",
+  "Sports",
+  "Fashion",
+  "Hostel Essentials",
+  "Tools & Equipment",
+  "Other",
+];
+
+const LISTING_CONDITIONS = ["Brand New", "Like New", "Good", "Fair"];
+const LISTING_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
 
 export default function Dashboard() {
-  const [user, setUser] = useState<User | null>(null);
-  const [listings, setListings] = useState<any[]>([]);
-  const [requests, setRequests] = useState<RequestItem[]>([]);
-  const [activeTab, setActiveTab] = useState("Overview");
+  const router = useRouter();
+  const user = useCurrentUser();
+  const listings = useListings();
+  const requests = useRequests();
+  const wantedRequests = useWantedRequests();
+  const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem("shareshelf-user");
+  // Edit listing modal state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCategory, setEditCategory] = useState("Books");
+  const [editCondition, setEditCondition] = useState("Good");
+  const [editMode, setEditMode] = useState("Borrow");
+  const [editPrice, setEditPrice] = useState("");
+  const [editContact, setEditContact] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editBidding, setEditBidding] = useState(false);
 
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-
-    setListings(getListings() || []);
-    setRequests(getRequests() || []);
-  }, []);
-
-  const userId = user?.id;
-  const userEmail = user?.email?.toLowerCase();
-
-  const myListings = listings.filter((item: any) => {
+  if (!user) {
     return (
-      item.ownerId === userId ||
-      item.userId === userId ||
-      item.createdBy === userId ||
-      item.ownerEmail?.toLowerCase() === userEmail ||
-      item.email?.toLowerCase() === userEmail
+      <main className="min-h-screen bg-[#FFF9F3] text-[#542F62] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl border border-[#EADDE8] bg-white p-8 text-center shadow-sm">
+          <div className="text-5xl">🔐</div>
+          <h1 className="mt-4 text-2xl font-extrabold">
+            Log in to view your dashboard
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-[#765B83]">
+            Sign in to manage your ShareShelf listings, incoming requests,
+            outgoing requests, and wanted posts.
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <Link
+              href="/login"
+              className="flex-1 rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#3E214B]"
+            >
+              Log In / Sign Up
+            </Link>
+            <Link
+              href="/"
+              className="flex-1 rounded-xl border border-[#D9C8DC] px-5 py-3 text-sm font-bold text-[#542F62] transition hover:bg-[#F5EDF5]"
+            >
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      </main>
     );
+  }
+
+  const userId = user.id;
+  const userEmail = user.email.toLowerCase();
+
+  const myListings = listings.filter((item: LocalListing) => {
+    const matchesId = Boolean(userId && item.ownerId === userId);
+    const matchesEmail = Boolean(
+      userEmail && item.ownerEmail?.toLowerCase() === userEmail
+    );
+    return matchesId || matchesEmail;
   });
 
-  const receivedRequests = requests.filter((request) => {
-    return (
-      request.ownerId === userId ||
-      request.ownerEmail?.toLowerCase() === userEmail
+  const receivedRequests = requests.filter((request: LocalRequest) => {
+    const matchesId = Boolean(userId && request.ownerId === userId);
+    const matchesEmail = Boolean(
+      userEmail && request.ownerEmail?.toLowerCase() === userEmail
     );
+    return matchesId || matchesEmail;
   });
 
-  const myRequests = requests.filter((request) => {
-    return (
-      request.requesterId === userId ||
-      request.requesterEmail?.toLowerCase() === userEmail
+  const myRequests = requests.filter((request: LocalRequest) => {
+    const matchesId = Boolean(userId && request.requesterId === userId);
+    const matchesEmail = Boolean(
+      userEmail && request.requesterEmail?.toLowerCase() === userEmail
     );
+    return matchesId || matchesEmail;
+  });
+
+  const myWantedRequests = wantedRequests.filter((request) => {
+    const matchesId = Boolean(userId && request.requesterId === userId);
+    const matchesEmail = Boolean(
+      userEmail && request.requesterEmail?.toLowerCase() === userEmail
+    );
+    return matchesId || matchesEmail;
   });
 
   const pendingReceived = receivedRequests.filter(
@@ -82,40 +137,75 @@ export default function Dashboard() {
     (request) => request.status === "Accepted"
   );
 
-  const rejectedRequests = myRequests.filter(
-    (request) => request.status === "Rejected"
-  );
-
-  function refreshRequests() {
-    setRequests(getRequests() || []);
-  }
+  const openWantedCount = myWantedRequests.filter(
+    (request) => request.status === "Open"
+  ).length;
 
   function handleStatusChange(
     requestId: string,
     status: "Accepted" | "Rejected"
   ) {
     updateRequestStatus(requestId, status);
-    refreshRequests();
   }
 
   function handleLogout() {
-    localStorage.removeItem("shareshelf-user");
-    window.location.href = "/";
+    logout();
+    router.push("/");
   }
 
-  const displayName = user?.name || "ShareShelf Member";
+  function openEditModal(item: LocalListing) {
+    setEditingId(item.id);
+    setEditName(item.name);
+    setEditCategory(item.category || "Other");
+    setEditCondition(item.condition || "Good");
+    setEditMode(item.mode || "Borrow");
+    setEditPrice(item.price || "");
+    setEditContact(item.contact || "");
+    setEditDescription(item.description || "");
+    setEditBidding(Boolean(item.bidding));
+  }
+
+  function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingId) return;
+
+    updateListing(editingId, {
+      name: editName.trim(),
+      category: editCategory,
+      condition: editCondition,
+      mode: editMode,
+      price: editPrice.trim() || "Price negotiable",
+      contact: editContact.trim(),
+      description: editDescription.trim(),
+      bidding: editBidding,
+    });
+
+    setEditingId(null);
+  }
+
+  function resolveOwnerContact(request: LocalRequest) {
+    if (request.ownerContact) return request.ownerContact;
+    if (request.listingId) {
+      const matched = listings.find((l) => l.id === request.listingId);
+      if (matched?.contact) return matched.contact;
+    }
+    return "";
+  }
+
+  const displayName = user.name || "ShareShelf Member";
   const firstName = displayName.split(" ")[0];
 
-  const menuItems = [
+  const menuItems: { name: DashboardTab; icon: string }[] = [
     { name: "Overview", icon: "◈" },
     { name: "My Listings", icon: "▤" },
     { name: "Requests Received", icon: "↙" },
     { name: "My Requests", icon: "↗" },
+    { name: "My Wanted", icon: "🔎" },
     { name: "Profile", icon: "◎" },
   ];
 
   function getStatusStyle(status: string) {
-    if (status === "Accepted") {
+    if (status === "Accepted" || status === "Fulfilled") {
       return "bg-green-100 text-green-700";
     }
 
@@ -123,19 +213,7 @@ export default function Dashboard() {
       return "bg-red-100 text-red-700";
     }
 
-    return "bg-amber-100 text-amber-700";
-  }
-
-  function getItemName(item: any) {
-    return item.name || item.title || "Untitled Item";
-  }
-
-  function getItemCategory(item: any) {
-    return item.category || "Other";
-  }
-
-  function getItemImage(item: any) {
-    return item.image || item.imageUrl || item.photo || "";
+    return "bg-amber-100 text-amber-800";
   }
 
   return (
@@ -143,20 +221,20 @@ export default function Dashboard() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#EADDE8] bg-[#FFF9F3]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <a href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
             <span className="text-2xl">🌷</span>
             <span className="text-xl font-extrabold tracking-tight">
               Share<span className="text-[#AF68A2]">Shelf</span>
             </span>
-          </a>
+          </Link>
 
           <div className="flex items-center gap-4">
-            <a
+            <Link
               href="/"
               className="hidden text-sm font-semibold text-[#765B83] hover:text-[#542F62] sm:block"
             >
               Browse Items
-            </a>
+            </Link>
 
             <div className="flex items-center gap-2 rounded-full bg-[#F2E7F1] px-3 py-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#AF68A2] text-sm font-bold text-white">
@@ -183,18 +261,16 @@ export default function Dashboard() {
         <aside className="w-full shrink-0 lg:w-64">
           <div className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm">
             <div className="mb-6">
-              <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#AF68A2]">
+              <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#8A4E82]">
                 Your Space
               </p>
-              <h2 className="mt-2 text-xl font-extrabold">
-                Dashboard
-              </h2>
-              <p className="mt-1 text-sm text-[#8A7192]">
+              <h2 className="mt-2 text-xl font-extrabold">Dashboard</h2>
+              <p className="mt-1 text-sm text-[#765B83]">
                 Manage your ShareShelf activity
               </p>
             </div>
 
-            <nav className="flex gap-2 overflow-x-auto lg:flex-col">
+            <nav className="flex flex-wrap gap-2 lg:flex-col">
               {menuItems.map((item) => (
                 <button
                   key={item.name}
@@ -220,6 +296,18 @@ export default function Dashboard() {
                         {pendingReceived.length}
                       </span>
                     )}
+
+                  {item.name === "My Wanted" && openWantedCount > 0 && (
+                    <span
+                      className={`ml-auto rounded-full px-2 py-0.5 text-xs ${
+                        activeTab === item.name
+                          ? "bg-white text-[#542F62]"
+                          : "bg-[#F3E4F2] text-[#542F62]"
+                      }`}
+                    >
+                      {openWantedCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -230,12 +318,12 @@ export default function Dashboard() {
                 Every item you share makes campus life a little easier for
                 someone.
               </p>
-              <a
+              <Link
                 href="/list"
                 className="mt-3 inline-block text-xs font-bold underline underline-offset-4"
               >
                 List something →
-              </a>
+              </Link>
             </div>
           </div>
         </aside>
@@ -246,7 +334,7 @@ export default function Dashboard() {
           {activeTab === "Overview" && (
             <div>
               <div className="mb-7 rounded-3xl bg-gradient-to-r from-[#542F62] via-[#76518D] to-[#AF68A2] p-7 text-white shadow-lg sm:p-9">
-                <p className="text-sm font-medium text-white/75">
+                <p className="text-sm font-medium text-white/80">
                   Welcome back,
                 </p>
 
@@ -254,26 +342,26 @@ export default function Dashboard() {
                   Hello, {firstName}! 👋
                 </h1>
 
-                <p className="mt-3 max-w-xl text-sm leading-6 text-white/85">
-                  Here's what's happening with your ShareShelf account.
-                  Share what you don't need and discover what someone else
-                  might be looking for.
+                <p className="mt-3 max-w-xl text-sm leading-6 text-white/90">
+                  Here&apos;s what&apos;s happening with your ShareShelf
+                  account. Share what you don&apos;t need and discover what
+                  someone else might be looking for.
                 </p>
 
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <a
+                  <Link
                     href="/list"
                     className="rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#542F62] transition hover:bg-[#FFF3F9]"
                   >
                     + List an Item
-                  </a>
+                  </Link>
 
-                  <a
+                  <Link
                     href="/"
                     className="rounded-xl border border-white/40 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
                   >
                     Explore Items
-                  </a>
+                  </Link>
                 </div>
               </div>
 
@@ -293,16 +381,16 @@ export default function Dashboard() {
                     color: "bg-[#FBE4DF]",
                   },
                   {
-                    title: "Requests Sent",
-                    value: myRequests.length,
-                    icon: "📨",
-                    color: "bg-[#EDE8F7]",
-                  },
-                  {
-                    title: "Pending",
+                    title: "Pending To Review",
                     value: pendingReceived.length,
                     icon: "⏳",
                     color: "bg-[#FFF0D9]",
+                  },
+                  {
+                    title: "Accepted Sent",
+                    value: acceptedRequests.length,
+                    icon: "✅",
+                    color: "bg-[#E8F5E9]",
                   },
                 ].map((stat) => (
                   <div
@@ -315,7 +403,7 @@ export default function Dashboard() {
                       {stat.icon}
                     </div>
 
-                    <p className="text-sm font-medium text-[#8A7192]">
+                    <p className="text-sm font-medium text-[#765B83]">
                       {stat.title}
                     </p>
 
@@ -333,14 +421,14 @@ export default function Dashboard() {
                     <h2 className="text-lg font-extrabold">
                       Recent Requests
                     </h2>
-                    <p className="mt-1 text-sm text-[#8A7192]">
+                    <p className="mt-1 text-sm text-[#765B83]">
                       Requests for your listed items
                     </p>
                   </div>
 
                   <button
                     onClick={() => setActiveTab("Requests Received")}
-                    className="text-sm font-bold text-[#AF68A2] hover:underline"
+                    className="text-sm font-bold text-[#8A4E82] hover:underline"
                   >
                     View all →
                   </button>
@@ -350,7 +438,7 @@ export default function Dashboard() {
                   <div className="rounded-xl bg-[#FFF9F3] p-8 text-center">
                     <div className="text-4xl">📬</div>
                     <p className="mt-3 font-bold">No requests yet</p>
-                    <p className="mt-1 text-sm text-[#8A7192]">
+                    <p className="mt-1 text-sm text-[#765B83]">
                       Requests for your items will appear here.
                     </p>
                   </div>
@@ -363,8 +451,11 @@ export default function Dashboard() {
                       >
                         <div>
                           <p className="font-bold">{request.itemName}</p>
-                          <p className="mt-1 text-sm text-[#8A7192]">
+                          <p className="mt-1 text-sm text-[#765B83]">
                             Requested by {request.requesterName}
+                            {request.offerAmount
+                              ? ` · Offer: ${request.offerAmount}`
+                              : ""}
                           </p>
                         </div>
 
@@ -391,78 +482,122 @@ export default function Dashboard() {
                   <h1 className="text-2xl font-extrabold">
                     My Listings 📦
                   </h1>
-                  <p className="mt-2 text-sm text-[#8A7192]">
+                  <p className="mt-2 text-sm text-[#765B83]">
                     Items you have posted on ShareShelf
                   </p>
                 </div>
 
-                <a
+                <Link
                   href="/list"
                   className="rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
                 >
                   + Add Listing
-                </a>
+                </Link>
               </div>
 
               {myListings.length === 0 ? (
                 <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
                   <div className="text-5xl">📦</div>
                   <h2 className="mt-4 text-xl font-extrabold">
-                    You haven't listed anything yet
+                    You haven&apos;t listed anything yet
                   </h2>
-                  <p className="mt-2 text-sm text-[#8A7192]">
+                  <p className="mt-2 text-sm text-[#765B83]">
                     Give your unused items a new life by listing them.
                   </p>
-                  <a
+                  <Link
                     href="/list"
                     className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
                   >
                     Create Your First Listing
-                  </a>
+                  </Link>
                 </div>
               ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                  {myListings.map((item: any, index: number) => (
-                    <div
-                      key={item.id || index}
-                      className="overflow-hidden rounded-2xl border border-[#EADDE8] bg-white shadow-sm"
-                    >
-                      {getItemImage(item) ? (
-                        <img
-                          src={getItemImage(item)}
-                          alt={getItemName(item)}
-                          className="h-48 w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-48 items-center justify-center bg-gradient-to-br from-[#F3E4F2] to-[#FBE7DF] text-5xl">
-                          📦
-                        </div>
-                      )}
+                  {myListings.map((item) => {
+                    const isAvailable = (item.status || "Available") === "Available";
+                    return (
+                      <div
+                        key={item.id}
+                        className="overflow-hidden rounded-2xl border border-[#EADDE8] bg-white shadow-sm flex flex-col"
+                      >
+                        {item.image ? (
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="h-48 w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-48 items-center justify-center bg-gradient-to-br from-[#F3E4F2] to-[#FBE7DF] text-5xl">
+                            📦
+                          </div>
+                        )}
 
-                      <div className="p-5">
-                        <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#76518D]">
-                          {getItemCategory(item)}
-                        </span>
+                        <div className="p-5 flex-1 flex flex-col">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                              {item.category || "Other"}
+                            </span>
+                            <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                              {item.mode || "Share"}
+                            </span>
+                          </div>
 
-                        <h3 className="mt-3 text-lg font-extrabold">
-                          {getItemName(item)}
-                        </h3>
+                          <h3 className="mt-3 text-lg font-extrabold">
+                            {item.name || "Untitled Item"}
+                          </h3>
 
-                        <p className="mt-2 text-sm font-bold text-[#AF68A2]">
-                          {item.price || item.type || "Available"}
-                        </p>
+                          <p className="mt-1 text-sm font-bold text-[#8A4E82]">
+                            {item.price || "Available"}
+                            {item.bidding && " · Offers Open"}
+                          </p>
 
-                        <div className="mt-4 flex items-center justify-between">
-                          <span className="text-xs text-[#8A7192]">
-                            Your Listing
-                          </span>
-                          <span className="rounded-full bg-[#E8F5E9] px-3 py-1 text-xs font-bold text-green-700">
-                            Active
-                          </span>
+                          {item.contact && (
+                            <p className="mt-1 text-xs text-[#765B83]">
+                              Contact: {item.contact}
+                            </p>
+                          )}
+
+                          <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0E6F0]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateListing(item.id, {
+                                  status: isAvailable
+                                    ? "Unavailable"
+                                    : "Available",
+                                })
+                              }
+                              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                isAvailable
+                                  ? "bg-[#E8F5E9] text-green-700 hover:bg-green-200"
+                                  : "bg-[#EFE7EF] text-[#542F62] hover:bg-[#E2D6E2]"
+                              }`}
+                            >
+                              {isAvailable ? "● Available" : "○ Unavailable"}
+                            </button>
+
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                className="rounded-lg border border-[#D9C8DC] bg-[#FFF9F3] px-3 py-1.5 text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => deleteListing(item.id)}
+                                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -475,7 +610,7 @@ export default function Dashboard() {
                 <h1 className="text-2xl font-extrabold">
                   Requests Received 📥
                 </h1>
-                <p className="mt-2 text-sm text-[#8A7192]">
+                <p className="mt-2 text-sm text-[#765B83]">
                   Manage requests from people interested in your items.
                 </p>
               </div>
@@ -486,8 +621,9 @@ export default function Dashboard() {
                   <h2 className="mt-4 text-xl font-extrabold">
                     Nothing here yet
                   </h2>
-                  <p className="mt-2 text-sm text-[#8A7192]">
-                    When someone requests one of your items, you'll see it here.
+                  <p className="mt-2 text-sm text-[#765B83]">
+                    When someone requests one of your items, you&apos;ll see it
+                    here.
                   </p>
                 </div>
               ) : (
@@ -499,7 +635,7 @@ export default function Dashboard() {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#76518D]">
+                          <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
                             {request.itemName}
                           </span>
 
@@ -507,7 +643,7 @@ export default function Dashboard() {
                             {request.requesterName}
                           </h3>
 
-                          <p className="mt-1 text-sm text-[#8A7192]">
+                          <p className="mt-1 text-sm text-[#765B83]">
                             {request.requesterEmail}
                           </p>
                         </div>
@@ -520,6 +656,12 @@ export default function Dashboard() {
                           {request.status}
                         </span>
                       </div>
+
+                      {request.offerAmount && (
+                        <div className="mt-4 rounded-xl bg-[#FFF0D9] p-3.5 text-sm font-bold text-[#8A5A12]">
+                          💬 Proposed Offer: {request.offerAmount}
+                        </div>
+                      )}
 
                       <div className="mt-4 rounded-xl bg-[#FFF9F3] p-4">
                         <p className="text-sm font-semibold">
@@ -556,7 +698,7 @@ export default function Dashboard() {
                             onClick={() =>
                               handleStatusChange(request.id, "Rejected")
                             }
-                            className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-100"
+                            className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
                           >
                             ✕ Reject
                           </button>
@@ -576,8 +718,8 @@ export default function Dashboard() {
                 <h1 className="text-2xl font-extrabold">
                   My Requests 📨
                 </h1>
-                <p className="mt-2 text-sm text-[#8A7192]">
-                  Keep track of items you've requested from others.
+                <p className="mt-2 text-sm text-[#765B83]">
+                  Keep track of items you&apos;ve requested from others.
                 </p>
               </div>
 
@@ -585,32 +727,170 @@ export default function Dashboard() {
                 <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
                   <div className="text-5xl">💌</div>
                   <h2 className="mt-4 text-xl font-extrabold">
-                    You haven't requested anything yet
+                    You haven&apos;t requested anything yet
                   </h2>
-                  <p className="mt-2 text-sm text-[#8A7192]">
+                  <p className="mt-2 text-sm text-[#765B83]">
                     Browse the shelf and request something you need.
                   </p>
-                  <a
+                  <Link
                     href="/"
                     className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
                   >
                     Explore Items
-                  </a>
+                  </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {myRequests.map((request) => (
+                  {myRequests.map((request) => {
+                    const ownerContact = resolveOwnerContact(request);
+                    return (
+                      <div
+                        key={request.id}
+                        className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-lg font-extrabold">
+                              {request.itemName}
+                            </h3>
+                            <p className="mt-1 text-sm text-[#765B83]">
+                              Requested from{" "}
+                              {request.ownerName || "Listing owner"}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
+                              request.status
+                            )}`}
+                          >
+                            {request.status}
+                          </span>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap gap-4 text-sm text-[#765B83]">
+                          <span>
+                            <strong>Duration:</strong>{" "}
+                            {request.duration || "Not specified"}
+                          </span>
+
+                          {request.offerAmount && (
+                            <span>
+                              <strong>Your Offer:</strong>{" "}
+                              {request.offerAmount}
+                            </span>
+                          )}
+                        </div>
+
+                        {request.status === "Accepted" && (
+                          <div className="mt-4 rounded-xl bg-green-50 border border-green-200 p-4 text-sm text-green-800">
+                            <p className="font-bold">
+                              🎉 Your request has been accepted!
+                            </p>
+                            <p className="mt-2">
+                              <strong>Owner Contact:</strong>{" "}
+                              {ownerContact ||
+                                request.ownerEmail ||
+                                "Not provided"}
+                            </p>
+                            {request.ownerEmail && (
+                              <a
+                                href={`mailto:${request.ownerEmail}?subject=${encodeURIComponent(
+                                  `Pickup for ${request.itemName} on ShareShelf`
+                                )}`}
+                                className="mt-2 inline-block font-bold underline"
+                              >
+                                Email {request.ownerName || "Owner"} ({request.ownerEmail}) →
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        {request.status === "Rejected" && (
+                          <div className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
+                            This request was declined.
+                          </div>
+                        )}
+
+                        {request.status === "Pending" && (
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">
+                            <span>⏳ Waiting for the owner to respond.</span>
+                            <button
+                              type="button"
+                              onClick={() => deleteRequest(request.id)}
+                              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-50"
+                            >
+                              Cancel Request
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* MY WANTED */}
+          {activeTab === "My Wanted" && (
+            <div>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-extrabold">
+                    My Wanted Requests 🔎
+                  </h1>
+                  <p className="mt-2 text-sm text-[#765B83]">
+                    Mark requests as fulfilled once you find what you needed.
+                  </p>
+                </div>
+
+                <Link
+                  href="/wanted"
+                  className="rounded-xl bg-[#542F62] px-5 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+                >
+                  + Post Wanted Request
+                </Link>
+              </div>
+
+              {myWantedRequests.length === 0 ? (
+                <div className="rounded-2xl border border-[#EADDE8] bg-white p-12 text-center shadow-sm">
+                  <div className="text-5xl">🔎</div>
+                  <h2 className="mt-4 text-xl font-extrabold">
+                    No wanted requests posted yet
+                  </h2>
+                  <p className="mt-2 text-sm text-[#765B83]">
+                    If an item isn&apos;t listed, ask the campus community for it.
+                  </p>
+                  <Link
+                    href="/wanted"
+                    className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white"
+                  >
+                    Post a Wanted Request
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {myWantedRequests.map((request) => (
                     <div
                       key={request.id}
                       className="rounded-2xl border border-[#EADDE8] bg-white p-5 shadow-sm"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <h3 className="text-lg font-extrabold">
+                          <div className="flex flex-wrap gap-2">
+                            <span className="rounded-full bg-[#F3E4F2] px-3 py-1 text-xs font-bold text-[#542F62]">
+                              {request.category}
+                            </span>
+                            <span className="rounded-full bg-[#FFF0D9] px-3 py-1 text-xs font-bold text-[#8A5A12]">
+                              {request.type}
+                            </span>
+                          </div>
+                          <h3 className="mt-3 text-lg font-extrabold">
                             {request.itemName}
                           </h3>
-                          <p className="mt-1 text-sm text-[#8A7192]">
-                            Requested from {request.ownerName || "Listing owner"}
+                          <p className="mt-1 text-sm text-[#765B83]">
+                            {request.description}
                           </p>
                         </div>
 
@@ -623,35 +903,38 @@ export default function Dashboard() {
                         </span>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-4 text-sm text-[#765B83]">
-                        <span>
-                          <strong>Duration:</strong>{" "}
-                          {request.duration || "Not specified"}
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E6F0] pt-4">
+                        <span className="text-xs text-[#765B83]">
+                          {request.deadline
+                            ? `Needed by ${request.deadline}`
+                            : "No deadline set"}
                         </span>
 
-                        <span>
-                          <strong>Owner:</strong>{" "}
-                          {request.ownerEmail || "Not available"}
-                        </span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateWantedRequestStatus(
+                                request.id,
+                                request.status === "Open" ? "Fulfilled" : "Open"
+                              )
+                            }
+                            className="rounded-lg border border-[#D9C8DC] bg-[#FFF9F3] px-3 py-1.5 text-xs font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
+                          >
+                            {request.status === "Open"
+                              ? "✓ Mark Fulfilled"
+                              : "Reopen"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteWantedRequest(request.id)}
+                            className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
-
-                      {request.status === "Accepted" && (
-                        <div className="mt-4 rounded-xl bg-green-50 p-4 text-sm font-semibold text-green-700">
-                          🎉 Your request has been accepted!
-                        </div>
-                      )}
-
-                      {request.status === "Rejected" && (
-                        <div className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
-                          This request was declined.
-                        </div>
-                      )}
-
-                      {request.status === "Pending" && (
-                        <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-700">
-                          ⏳ Waiting for the owner to respond.
-                        </div>
-                      )}
                     </div>
                   ))}
                 </div>
@@ -666,7 +949,7 @@ export default function Dashboard() {
                 <h1 className="text-2xl font-extrabold">
                   My Profile 👤
                 </h1>
-                <p className="mt-2 text-sm text-[#8A7192]">
+                <p className="mt-2 text-sm text-[#765B83]">
                   Your ShareShelf account information.
                 </p>
               </div>
@@ -682,7 +965,7 @@ export default function Dashboard() {
                       <h2 className="text-2xl font-extrabold">
                         {displayName}
                       </h2>
-                      <p className="mt-1 text-sm text-white/80">
+                      <p className="mt-1 text-sm text-white/85">
                         ShareShelf Member
                       </p>
                     </div>
@@ -691,40 +974,38 @@ export default function Dashboard() {
 
                 <div className="space-y-5 p-6">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#AF68A2]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
                       Full Name
                     </p>
                     <p className="mt-2 font-semibold">
-                      {user?.name || "Not available"}
+                      {user.name || "Not available"}
                     </p>
                   </div>
 
                   <div className="border-t border-[#F0E6F0] pt-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#AF68A2]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
                       Email Address
                     </p>
                     <p className="mt-2 font-semibold">
-                      {user?.email || "Not available"}
+                      {user.email || "Not available"}
                     </p>
                   </div>
 
                   <div className="border-t border-[#F0E6F0] pt-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#AF68A2]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#8A4E82]">
                       Account Activity
                     </p>
 
                     <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
                       <div className="rounded-xl bg-[#F3E4F2] p-4">
-                        <p className="text-sm text-[#76518D]">
-                          Listings
-                        </p>
+                        <p className="text-sm text-[#542F62]">Listings</p>
                         <p className="mt-1 text-2xl font-extrabold">
                           {myListings.length}
                         </p>
                       </div>
 
                       <div className="rounded-xl bg-[#FBE7DF] p-4">
-                        <p className="text-sm text-[#9B5D64]">
+                        <p className="text-sm text-[#8B2E3A]">
                           Requests Sent
                         </p>
                         <p className="mt-1 text-2xl font-extrabold">
@@ -733,7 +1014,7 @@ export default function Dashboard() {
                       </div>
 
                       <div className="rounded-xl bg-[#EDE8F7] p-4">
-                        <p className="text-sm text-[#76518D]">
+                        <p className="text-sm text-[#542F62]">
                           Requests Received
                         </p>
                         <p className="mt-1 text-2xl font-extrabold">
@@ -757,6 +1038,158 @@ export default function Dashboard() {
           )}
         </section>
       </div>
+
+      {/* EDIT LISTING MODAL */}
+      {editingId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#542F62]/50 p-4 backdrop-blur-xs"
+          onClick={() => setEditingId(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[#EADDE8] bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black text-[#542F62]">
+                Edit Listing
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingId(null)}
+                className="rounded-full bg-[#F3E4F2] px-3 py-1 text-sm font-bold text-[#542F62]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="mt-5 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold">
+                  Item Name
+                </label>
+                <input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Category
+                  </label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  >
+                    {LISTING_CATEGORIES.map((cat) => (
+                      <option key={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Condition
+                  </label>
+                  <select
+                    value={editCondition}
+                    onChange={(e) => setEditCondition(e.target.value)}
+                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  >
+                    {LISTING_CONDITIONS.map((cond) => (
+                      <option key={cond}>{cond}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Sharing Type
+                  </label>
+                  <select
+                    value={editMode}
+                    onChange={(e) => setEditMode(e.target.value)}
+                    className="w-full rounded-xl border border-[#D9C6D8] px-3 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  >
+                    {LISTING_MODES.map((mode) => (
+                      <option key={mode}>{mode}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Price Display
+                  </label>
+                  <input
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value)}
+                    placeholder="e.g. ₹20 / day or Free"
+                    className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">
+                  Contact Information
+                </label>
+                <input
+                  value={editContact}
+                  onChange={(e) => setEditContact(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold">
+                  Description
+                </label>
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  rows={3}
+                  required
+                  className="w-full rounded-xl border border-[#D9C6D8] px-3.5 py-2.5 text-sm outline-none focus:border-[#542F62]"
+                />
+              </div>
+
+              <label className="flex items-center gap-2.5 rounded-xl bg-[#F5EDF5] p-3 text-sm font-bold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editBidding}
+                  onChange={(e) => setEditBidding(e.target.checked)}
+                  className="accent-[#542F62]"
+                />
+                Enable offers / bidding
+              </label>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingId(null)}
+                  className="rounded-xl border border-[#D9C8DC] px-4 py-2.5 text-sm font-bold text-[#542F62]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#542F62] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#3E214B]"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -1,3 +1,9 @@
+import {
+  notifyStorageChange,
+  readCachedJson,
+  useLocalStorageValue,
+} from "@/lib/localStoreSync";
+
 export type LocalRequest = {
   id: string;
   itemName: string;
@@ -5,25 +11,26 @@ export type LocalRequest = {
   ownerId: string | null;
   ownerName: string;
   ownerEmail: string;
+  ownerContact?: string;
   requesterId: string;
   requesterName: string;
   requesterEmail: string;
   duration: string;
+  offerAmount?: string;
   message: string;
   status: "Pending" | "Accepted" | "Rejected";
   createdAt: string;
 };
 
 const REQUESTS_KEY = "shareshelf-requests";
+const EMPTY_REQUESTS: LocalRequest[] = [];
 
 export function getRequests(): LocalRequest[] {
-  if (typeof window === "undefined") return [];
+  return readCachedJson<LocalRequest[]>(REQUESTS_KEY, EMPTY_REQUESTS);
+}
 
-  try {
-    return JSON.parse(localStorage.getItem(REQUESTS_KEY) || "[]");
-  } catch {
-    return [];
-  }
+export function useRequests(): LocalRequest[] {
+  return useLocalStorageValue<LocalRequest[]>(REQUESTS_KEY, EMPTY_REQUESTS);
 }
 
 export function saveRequest(request: LocalRequest) {
@@ -33,6 +40,7 @@ export function saveRequest(request: LocalRequest) {
     REQUESTS_KEY,
     JSON.stringify([request, ...requests])
   );
+  notifyStorageChange();
 }
 
 export function updateRequestStatus(
@@ -44,6 +52,7 @@ export function updateRequestStatus(
   );
 
   localStorage.setItem(REQUESTS_KEY, JSON.stringify(requests));
+  notifyStorageChange();
 }
 
 export function deleteRequest(requestId: string) {
@@ -52,4 +61,5 @@ export function deleteRequest(requestId: string) {
   );
 
   localStorage.setItem(REQUESTS_KEY, JSON.stringify(requests));
+  notifyStorageChange();
 }

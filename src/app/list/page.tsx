@@ -1,25 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { getCurrentUser } from "@/lib/localAuth";
+import { useSearchParams } from "next/navigation";
+import { useCurrentUser } from "@/lib/localAuth";
 import { saveListing } from "@/lib/localListings";
+import { generateId } from "@/lib/localStoreSync";
 
-export default function ListItemPage() {
-  const [itemName, setItemName] = useState("");
-  const [category, setCategory] = useState("");
+const VALID_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
+
+function ListItemFormContent() {
+  const searchParams = useSearchParams();
+  const user = useCurrentUser();
+
+  const prefillItem = searchParams.get("item") || "";
+  const prefillCategory = searchParams.get("category") || "";
+  const prefillModeParam = searchParams.get("mode") || "";
+  const prefillMode = VALID_MODES.includes(prefillModeParam)
+    ? prefillModeParam
+    : "Borrow";
+
+  const [itemName, setItemName] = useState(prefillItem);
+  const [category, setCategory] = useState(prefillCategory);
   const [description, setDescription] = useState("");
   const [condition, setCondition] = useState("");
-  const [sharingType, setSharingType] = useState("Borrow");
+  const [sharingType, setSharingType] = useState(prefillMode);
   const [price, setPrice] = useState("");
   const [bidding, setBidding] = useState(false);
   const [contact, setContact] = useState("");
   const [image, setImage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
-
-  const router = useRouter();
 
   function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -38,18 +49,16 @@ export default function ListItemPage() {
     e.preventDefault();
     setError("");
 
-    const user = getCurrentUser();
-
     if (!user) {
-      router.push("/login");
+      setError("Please log in before publishing a listing.");
       return;
     }
 
     const listing = {
-      id: crypto.randomUUID(),
-      name: itemName,
+      id: generateId(),
+      name: itemName.trim(),
       category,
-      description,
+      description: description.trim(),
       condition,
       price: price
         ? sharingType === "Borrow"
@@ -62,6 +71,7 @@ export default function ListItemPage() {
       ownerId: user.id,
       ownerEmail: user.email,
       mode: sharingType,
+      contact: contact.trim(),
       image,
       bidding,
       createdAt: new Date().toISOString(),
@@ -73,6 +83,20 @@ export default function ListItemPage() {
     } catch {
       setError("Unable to save. The image may be too large. Try a smaller image.");
     }
+  }
+
+  function handleReset() {
+    setItemName("");
+    setCategory("");
+    setDescription("");
+    setCondition("");
+    setSharingType("Borrow");
+    setPrice("");
+    setBidding(false);
+    setContact("");
+    setImage("");
+    setError("");
+    setSubmitted(false);
   }
 
   const inputStyle =
@@ -124,15 +148,33 @@ export default function ListItemPage() {
                   Your item has been saved and is ready to appear on ShareShelf.
                 </p>
 
-                <Link
-                  href="/"
-                  className="inline-block mt-7 bg-[#542F62] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#3E214B]"
-                >
-                  View Homepage
-                </Link>
+                <div className="mt-7 flex flex-wrap justify-center gap-3">
+                  <Link
+                    href="/"
+                    className="inline-block bg-[#542F62] text-white px-6 py-3 rounded-xl font-bold hover:bg-[#3E214B]"
+                  >
+                    View Homepage
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="inline-block border border-[#D9C6D8] text-[#542F62] px-6 py-3 rounded-xl font-bold hover:bg-[#F5EDF5]"
+                  >
+                    List Another Item
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
+                {!user && (
+                  <div className="rounded-xl bg-[#FCE9E8] border border-[#E8B8B8] p-4 text-sm text-[#542F62]">
+                    You&apos;re not logged in yet. Please{" "}
+                    <Link href="/login" className="font-bold underline">
+                      log in or sign up
+                    </Link>{" "}
+                    before publishing so your listing appears in your dashboard.
+                  </div>
+                )}
                 {/* PHOTO */}
                 <div>
                   <label className={labelStyle}>Item Photo</label>
@@ -307,7 +349,8 @@ export default function ListItemPage() {
 
                 <button
                   type="submit"
-                  className="w-full bg-[#542F62] text-white py-4 rounded-xl font-bold hover:bg-[#3E214B] transition"
+                  disabled={!user}
+                  className="w-full bg-[#542F62] text-white py-4 rounded-xl font-bold hover:bg-[#3E214B] transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Publish Listing
                 </button>
@@ -379,5 +422,19 @@ export default function ListItemPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+export default function ListItemPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#FFF9F3] flex items-center justify-center p-6 text-[#542F62] font-bold">
+          Loading listing form...
+        </main>
+      }
+    >
+      <ListItemFormContent />
+    </Suspense>
   );
 }

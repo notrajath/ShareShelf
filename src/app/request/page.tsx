@@ -1,95 +1,94 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { getListings } from "@/lib/localListings";
+import { useCurrentUser } from "@/lib/localAuth";
+import { LocalListing, useListings } from "@/lib/localListings";
 import { saveRequest } from "@/lib/localRequests";
+import { generateId } from "@/lib/localStoreSync";
 
-export default function RequestPage() {
-  const router = useRouter();
+function RequestPageContent() {
   const searchParams = useSearchParams();
+  const user = useCurrentUser();
+  const listings = useListings();
 
-  const [itemName, setItemName] = useState("Selected item");
-  const [duration, setDuration] = useState("");
-  const [message, setMessage] = useState("");
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const listingIdParam = searchParams.get("listingId");
+  const itemParam = searchParams.get("item");
+  const isSample = searchParams.get("sample") === "1";
+  const sampleBidding = searchParams.get("bidding") === "1";
 
-  useEffect(() => {
-    const requestedItem = searchParams.get("item");
-    if (requestedItem) setItemName(requestedItem);
-
-    const savedUser = localStorage.getItem("shareshelf-user");
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
+  let matchedListing: LocalListing | undefined;
+  if (!isSample) {
+    if (listingIdParam) {
+      matchedListing = listings.find((item) => item.id === listingIdParam);
     }
-  }, [searchParams]);
+    if (!matchedListing && itemParam) {
+      matchedListing = listings.find((item) => item.name === itemParam);
+    }
+  }
+
+  const itemName = matchedListing?.name || itemParam || "Selected item";
+  const supportsOffers = matchedListing ? matchedListing.bidding : sampleBidding;
+  const isUnavailable = matchedListing?.status === "Unavailable";
+
+  const isOwnListing = Boolean(
+    user &&
+      matchedListing &&
+      ((matchedListing.ownerId && matchedListing.ownerId === user.id) ||
+        (matchedListing.ownerEmail &&
+          matchedListing.ownerEmail.toLowerCase() ===
+            user.email.toLowerCase()))
+  );
+
+  const [duration, setDuration] = useState("");
+  const [offerAmount, setOfferAmount] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
 
     if (!user) {
-      alert("Please log in before sending a request.");
-      router.push("/login");
+      setError("Please log in before sending a request.");
       return;
     }
 
-    setLoading(true);
+    if (isOwnListing) {
+      setError("You cannot request your own listing.");
+      return;
+    }
 
-    const listings = getListings();
+    if (isUnavailable) {
+      setError("This item is currently marked unavailable by the owner.");
+      return;
+    }
 
-    const listing = listings.find(
-      (item: any) => item.name === itemName
-    );
+    if (!duration.trim() || !message.trim()) {
+      setError("Please enter both duration and a message to the owner.");
+      return;
+    }
 
-    // Try to identify the owner from the saved listing.
-    // Get owner information safely from the listing
-const listingData: any = listing;
-
-const ownerId =
-  listingData?.ownerId ||
-  listingData?.userId ||
-  listingData?.createdBy ||
-  null;
-
-const ownerName =
-  listingData?.ownerName ||
-  (typeof listingData?.owner === "string"
-    ? listingData.owner
-    : listingData?.owner?.name) ||
-  "Listing owner";
-
-const ownerEmail =
-  listingData?.ownerEmail ||
-  listingData?.email ||
-  (typeof listingData?.owner === "object"
-    ? listingData?.owner?.email
-    : "") ||
-  "";
-
-    const request = {
-      id: crypto.randomUUID(),
+    saveRequest({
+      id: generateId(),
       itemName,
-      listingId: listing?.id ? String(listing.id) : null,
-      ownerId: ownerId ? String(ownerId) : null,
-      ownerName:
-        typeof ownerName === "string" ? ownerName : "Listing owner",
-      ownerEmail:
-        typeof ownerEmail === "string" ? ownerEmail : "",
-      requesterId: String(user.id || user.email),
+      listingId: matchedListing ? matchedListing.id : null,
+      ownerId: matchedListing ? matchedListing.ownerId : null,
+      ownerName: matchedListing?.owner || "Demo Listing Owner",
+      ownerEmail: matchedListing?.ownerEmail || "",
+      ownerContact: matchedListing?.contact || "",
+      requesterId: user.id || user.email,
       requesterName: user.name || "Student",
       requesterEmail: user.email || "",
-      duration,
-      message,
-      status: "Pending" as const,
+      duration: duration.trim(),
+      offerAmount: offerAmount.trim() || undefined,
+      message: message.trim(),
+      status: "Pending",
       createdAt: new Date().toISOString(),
-    };
+    });
 
-    saveRequest(request);
-
-    setLoading(false);
     setSuccess(true);
   }
 
@@ -105,7 +104,8 @@ const ownerEmail =
 
           <p className="text-[#6D55A1] mt-4 leading-7">
             Your request for <strong>{itemName}</strong> has been saved.
-            You can check its status from your dashboard.
+            You can check its status and owner contact details once accepted
+            from your dashboard.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-3 mt-8">
@@ -144,16 +144,25 @@ const ownerEmail =
           </p>
 
           <h1 className="text-3xl font-black mt-3 text-[#542F62]">
-            Request an Item
+            {supportsOffers ? "Request or Make an Offer" : "Request an Item"}
           </h1>
 
           <div className="bg-[#F6E1E9] rounded-2xl p-5 mt-6">
             <p className="text-sm font-bold text-[#6D55A1]">
-              ITEM YOU'RE REQUESTING
+              ITEM YOU&apos;RE REQUESTING
             </p>
             <h2 className="text-xl font-black text-[#542F62] mt-2">
               {itemName}
             </h2>
+            {matchedListing ? (
+              <p className="text-sm text-[#6D55A1] mt-1">
+                Listed by <strong>{matchedListing.owner}</strong> ({matchedListing.mode} · {matchedListing.price})
+              </p>
+            ) : (
+              <p className="text-xs text-[#765B83] mt-1">
+                Sample showcase item — requests on sample items appear in your My Requests list.
+              </p>
+            )}
           </div>
 
           {user ? (
@@ -162,13 +171,29 @@ const ownerEmail =
             </div>
           ) : (
             <div className="mt-5 bg-[#FCE9E8] rounded-xl p-4 text-sm text-[#542F62]">
-              You're not logged in. Please log in to submit a request.
+              You&apos;re not logged in. Please log in to submit a request.
               <Link
                 href="/login"
                 className="block font-bold underline mt-2"
               >
                 Log in here →
               </Link>
+            </div>
+          )}
+
+          {isOwnListing && (
+            <div className="mt-5 bg-[#FFF0D9] border border-[#E8CFA0] rounded-xl p-4 text-sm text-[#542F62]">
+              This is your own listing. You can manage incoming requests from your{" "}
+              <Link href="/dashboard" className="font-bold underline">
+                Dashboard
+              </Link>
+              .
+            </div>
+          )}
+
+          {isUnavailable && (
+            <div className="mt-5 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 font-semibold">
+              This item is currently marked unavailable by its owner.
             </div>
           )}
 
@@ -187,6 +212,24 @@ const ownerEmail =
               />
             </div>
 
+            {supportsOffers && (
+              <div className="rounded-2xl bg-[#FFF0D9]/60 border border-[#E8CFA0] p-4">
+                <label className="block font-bold text-[#542F62] mb-2">
+                  💬 Propose an Offer / Bid (optional)
+                </label>
+
+                <input
+                  value={offerAmount}
+                  onChange={(e) => setOfferAmount(e.target.value)}
+                  placeholder="e.g. ₹40 total, or Exchange for Physics textbook"
+                  className="w-full rounded-xl border border-[#D9C2D8] bg-white px-4 py-3 text-[#542F62] outline-none focus:border-[#AF68A2]"
+                />
+                <p className="mt-2 text-xs text-[#765B83]">
+                  The owner enabled offers on this item—suggest a price or swap!
+                </p>
+              </div>
+            )}
+
             <div>
               <label className="block font-bold mb-2">
                 Message to the owner
@@ -202,16 +245,36 @@ const ownerEmail =
               />
             </div>
 
+            {error && (
+              <div className="bg-[#FCE9E8] border border-[#E8B8B8] text-[#8B2E3A] rounded-xl p-3 text-sm font-semibold">
+                {error}
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full bg-[#6D55A1] text-white py-4 rounded-xl font-black hover:bg-[#542F62] transition disabled:opacity-60"
+              disabled={!user || isOwnListing || isUnavailable}
+              className="w-full bg-[#6D55A1] text-white py-4 rounded-xl font-black hover:bg-[#542F62] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Sending request..." : "Send Request"}
+              {supportsOffers ? "Send Request / Offer" : "Send Request"}
             </button>
           </form>
         </div>
       </div>
     </main>
+  );
+}
+
+export default function RequestPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#F9E5D5] flex items-center justify-center p-6 text-[#542F62] font-bold">
+          Loading request details...
+        </main>
+      }
+    >
+      <RequestPageContent />
+    </Suspense>
   );
 }

@@ -1,3 +1,10 @@
+import {
+  generateId,
+  notifyStorageChange,
+  readCachedJson,
+  useLocalStorageValue,
+} from "@/lib/localStoreSync";
+
 export type LocalUser = {
   id: string;
   name: string;
@@ -10,27 +17,37 @@ type StoredAccount = LocalUser & {
 
 const ACCOUNTS_KEY = "shareshelf-accounts";
 const CURRENT_USER_KEY = "shareshelf-user";
+const EMPTY_ACCOUNTS: StoredAccount[] = [];
 
 async function hashPassword(password: string) {
-  const data = new TextEncoder().encode(password);
-  const hash = await crypto.subtle.digest("SHA-256", data);
+  if (typeof crypto !== "undefined" && crypto.subtle) {
+    const data = new TextEncoder().encode(password);
+    const hash = await crypto.subtle.digest("SHA-256", data);
 
-  return Array.from(new Uint8Array(hash))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+    return Array.from(new Uint8Array(hash))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  // Fallback for non-HTTPS local network demos where crypto.subtle is unavailable
+  let acc = 2166136261;
+  for (let i = 0; i < password.length; i += 1) {
+    acc ^= password.charCodeAt(i);
+    acc = Math.imul(acc, 16777619);
+  }
+  return `demo-${(acc >>> 0).toString(16)}`;
 }
 
 export function getAccounts(): StoredAccount[] {
-  if (typeof window === "undefined") return [];
-
-  return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]");
+  return readCachedJson<StoredAccount[]>(ACCOUNTS_KEY, EMPTY_ACCOUNTS);
 }
 
 export function getCurrentUser(): LocalUser | null {
-  if (typeof window === "undefined") return null;
+  return readCachedJson<LocalUser | null>(CURRENT_USER_KEY, null);
+}
 
-  const user = localStorage.getItem(CURRENT_USER_KEY);
-  return user ? JSON.parse(user) : null;
+export function useCurrentUser(): LocalUser | null {
+  return useLocalStorageValue<LocalUser | null>(CURRENT_USER_KEY, null);
 }
 
 export async function signup(
@@ -46,7 +63,7 @@ export async function signup(
   }
 
   const account: StoredAccount = {
-    id: crypto.randomUUID(),
+    id: generateId(),
     name: name.trim(),
     email: normalizedEmail,
     passwordHash: await hashPassword(password),
@@ -64,6 +81,7 @@ export async function signup(
   };
 
   localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  notifyStorageChange();
 
   return user;
 }
@@ -88,14 +106,17 @@ export async function login(email: string, password: string) {
   };
 
   localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  notifyStorageChange();
 
   return user;
 }
 
 export function logout() {
   localStorage.removeItem(CURRENT_USER_KEY);
+  notifyStorageChange();
 }
 
 export function updateCurrentUser(user: LocalUser) {
   localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+  notifyStorageChange();
 }
