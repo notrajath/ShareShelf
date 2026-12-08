@@ -1,5 +1,12 @@
 import { createClient } from "@/lib/supabase/client";
-import { generateId } from "@/lib/localStoreSync";
+
+function generateImageId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 const BUCKET_NAME = "listing-images";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -15,7 +22,7 @@ export async function uploadListingImage(file: File, userId: string) {
 
   const supabase = createClient();
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const path = `${userId}/${generateId()}.${ext}`;
+  const path = `${userId}/${generateImageId()}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET_NAME)
