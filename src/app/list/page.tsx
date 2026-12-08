@@ -3,15 +3,15 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCurrentUser } from "@/lib/localAuth";
-import { saveListing } from "@/lib/localListings";
-import { generateId } from "@/lib/localStoreSync";
+import { useAuthUser } from "@/lib/useAuthUser";
+import { createListing } from "@/lib/marketplace";
+import { uploadListingImage } from "@/lib/storage";
 
 const VALID_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
 
 function ListItemFormContent() {
   const searchParams = useSearchParams();
-  const user = useCurrentUser();
+  const { user, loading: authLoading } = useAuthUser();
 
   const prefillItem = searchParams.get("item") || "";
   const prefillCategory = searchParams.get("category") || "";
@@ -28,7 +28,9 @@ function ListItemFormContent() {
   const [price, setPrice] = useState("");
   const [bidding, setBidding] = useState(false);
   const [contact, setContact] = useState("");
-  const [image, setImage] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,16 +38,15 @@ function ListItemFormContent() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setImageFile(file);
     const reader = new FileReader();
-
     reader.onload = () => {
-      setImage(String(reader.result));
+      setImagePreview(String(reader.result));
     };
-
     reader.readAsDataURL(file);
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
@@ -54,34 +55,45 @@ function ListItemFormContent() {
       return;
     }
 
-    const listing = {
-      id: generateId(),
-      name: itemName.trim(),
-      category,
-      description: description.trim(),
-      condition,
-      price: price
+    setSubmitting(true);
+    try {
+      let imageUrl: string | null = null;
+      if (imageFile) {
+        imageUrl = await uploadListingImage(imageFile, user.id);
+      }
+
+      const formattedPrice = price
         ? sharingType === "Borrow"
           ? `₹${price} / day`
           : `₹${price}`
         : sharingType === "Giveaway"
         ? "Free"
-        : "Price negotiable",
-      owner: user.name,
-      ownerId: user.id,
-      ownerEmail: user.email,
-      mode: sharingType,
-      contact: contact.trim(),
-      image,
-      bidding,
-      createdAt: new Date().toISOString(),
-    };
+        : "Price negotiable";
 
-    try {
-      saveListing(listing);
+      await createListing({
+        ownerId: user.id,
+        ownerName: user.name,
+        ownerEmail: user.email,
+        name: itemName.trim(),
+        category,
+        description: description.trim(),
+        condition,
+        mode: sharingType,
+        price: formattedPrice,
+        contact: contact.trim(),
+        imageUrl,
+        bidding,
+      });
+
       setSubmitted(true);
-    } catch {
-      setError("Unable to save. The image may be too large. Try a smaller image.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to publish listing. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -94,7 +106,8 @@ function ListItemFormContent() {
     setPrice("");
     setBidding(false);
     setContact("");
-    setImage("");
+    setImageFile(null);
+    setImagePreview("");
     setError("");
     setSubmitted(false);
   }
@@ -145,7 +158,7 @@ function ListItemFormContent() {
                 </h2>
 
                 <p className="text-[#756879] mt-3">
-                  Your item has been saved and is ready to appear on ShareShelf.
+                  Your item is now live on ShareShelf for students across campus.
                 </p>
 
                 <div className="mt-7 flex flex-wrap justify-center gap-3">
@@ -166,7 +179,7 @@ function ListItemFormContent() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
-                {!user && (
+                {!authLoading && !user && (
                   <div className="rounded-xl bg-[#FCE9E8] border border-[#E8B8B8] p-4 text-sm text-[#542F62]">
                     You&apos;re not logged in yet. Please{" "}
                     <Link href="/login" className="font-bold underline">
@@ -175,14 +188,15 @@ function ListItemFormContent() {
                     before publishing so your listing appears in your dashboard.
                   </div>
                 )}
+
                 {/* PHOTO */}
                 <div>
-                  <label className={labelStyle}>Item Photo</label>
+                  <label className={labelStyle}>Item Photo (max 5 MB)</label>
 
                   <label className="block cursor-pointer border-2 border-dashed border-[#D9C6D8] rounded-2xl p-6 text-center bg-[#FFF9F3] hover:bg-[#F5EDF5] transition">
-                    {image ? (
+                    {imagePreview ? (
                       <img
-                        src={image}
+                        src={imagePreview}
                         alt="Item preview"
                         className="max-h-64 mx-auto rounded-xl object-contain"
                       />
@@ -275,22 +289,20 @@ function ListItemFormContent() {
                   <label className={labelStyle}>Sharing Type</label>
 
                   <div className="grid sm:grid-cols-2 gap-3">
-                    {["Borrow", "Rent", "Sell", "Exchange", "Giveaway"].map(
-                      (type) => (
-                        <button
-                          type="button"
-                          key={type}
-                          onClick={() => setSharingType(type)}
-                          className={`border rounded-xl p-4 text-left font-bold transition ${
-                            sharingType === type
-                              ? "bg-[#542F62] text-white border-[#542F62]"
-                              : "bg-white text-[#35283A] border-[#D9C6D8] hover:bg-[#F5EDF5]"
-                          }`}
-                        >
-                          {type}
-                        </button>
-                      )
-                    )}
+                    {VALID_MODES.map((type) => (
+                      <button
+                        type="button"
+                        key={type}
+                        onClick={() => setSharingType(type)}
+                        className={`border rounded-xl p-4 text-left font-bold transition ${
+                          sharingType === type
+                            ? "bg-[#542F62] text-white border-[#542F62]"
+                            : "bg-white text-[#35283A] border-[#D9C6D8] hover:bg-[#F5EDF5]"
+                        }`}
+                      >
+                        {type}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -331,11 +343,11 @@ function ListItemFormContent() {
 
                 {/* CONTACT */}
                 <div>
-                  <label className={labelStyle}>Contact Information</label>
+                  <label className={labelStyle}>Pickup / Contact Information</label>
                   <input
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
-                    placeholder="Phone number or preferred contact method"
+                    placeholder="Hostel block, phone, or preferred pickup info (shown only after you accept)"
                     required
                     className={inputStyle}
                   />
@@ -349,15 +361,11 @@ function ListItemFormContent() {
 
                 <button
                   type="submit"
-                  disabled={!user}
+                  disabled={!user || submitting}
                   className="w-full bg-[#542F62] text-white py-4 rounded-xl font-bold hover:bg-[#3E214B] transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Publish Listing
+                  {submitting ? "Publishing..." : "Publish Listing"}
                 </button>
-
-                <p className="text-center text-xs text-[#756879]">
-                  Your listing will be saved in this browser.
-                </p>
               </form>
             )}
           </div>
@@ -375,10 +383,10 @@ function ListItemFormContent() {
 
             <div className="p-5">
               <div className="h-56 bg-[#F5EDF5] rounded-2xl flex items-center justify-center overflow-hidden">
-                {image ? (
+                {imagePreview ? (
                   <img
-                    src={image}
-                    alt={itemName}
+                    src={imagePreview}
+                    alt={itemName || "Preview"}
                     className="w-full h-full object-cover"
                   />
                 ) : (

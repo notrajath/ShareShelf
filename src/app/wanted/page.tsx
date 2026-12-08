@@ -3,13 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCurrentUser } from "@/lib/localAuth";
-import { generateId } from "@/lib/localStoreSync";
-import { saveWantedRequest } from "@/lib/localWantedRequests";
+import { useAuthUser } from "@/lib/useAuthUser";
+import { createWantedRequest } from "@/lib/marketplace";
 
 export default function WantedPage() {
   const router = useRouter();
-  const user = useCurrentUser();
+  const { user, loading: authLoading } = useAuthUser();
   const [itemName, setItemName] = useState("");
   const [category, setCategory] = useState("Books");
   const [type, setType] = useState<"Borrow" | "Buy" | "Exchange" | "Free">(
@@ -18,9 +17,10 @@ export default function WantedPage() {
   const [description, setDescription] = useState("");
   const [deadline, setDeadline] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
@@ -34,21 +34,26 @@ export default function WantedPage() {
       return;
     }
 
-    saveWantedRequest({
-      id: generateId(),
-      itemName: itemName.trim(),
-      category,
-      type,
-      description: description.trim(),
-      deadline,
-      requesterName: user.name || "ShareShelf Member",
-      requesterEmail: user.email || "",
-      requesterId: user.id || "",
-      status: "Open",
-      createdAt: new Date().toISOString(),
-    });
-
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      await createWantedRequest({
+        requesterId: user.id,
+        requesterName: user.name,
+        requesterEmail: user.email,
+        itemName: itemName.trim(),
+        category,
+        type,
+        description: description.trim(),
+        deadline,
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to post wanted request."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -66,7 +71,8 @@ export default function WantedPage() {
                 Your wanted request is live!
               </h1>
               <p className="mt-2 text-sm text-[#765B83]">
-                Students on campus can now see it under Looking For on the homepage.
+                Students across campus can now see it under Looking For on the
+                homepage.
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <button
@@ -99,7 +105,7 @@ export default function WantedPage() {
                 </p>
               </div>
 
-              {!user && (
+              {!authLoading && !user && (
                 <div className="mb-6 rounded-xl border border-[#E8B8B8] bg-[#FCE9E8] p-4 text-sm text-[#542F62]">
                   You&apos;re not logged in yet. Please{" "}
                   <Link href="/login" className="font-bold underline">
@@ -205,8 +211,8 @@ export default function WantedPage() {
                 <div className="rounded-xl bg-[#F3E4F2] p-4 text-sm leading-6 text-[#542F62]">
                   <strong>📣 Your request will be visible on ShareShelf.</strong>
                   <br />
-                  Other students who have the item can contact you using your
-                  account email.
+                  Other students who have the item can contact you or list it
+                  directly for you.
                 </div>
 
                 {error && (
@@ -217,10 +223,10 @@ export default function WantedPage() {
 
                 <button
                   type="submit"
-                  disabled={!user}
+                  disabled={!user || submitting}
                   className="w-full rounded-xl bg-[#542F62] px-5 py-4 font-bold text-white transition hover:bg-[#3E214B] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Post My Request
+                  {submitting ? "Posting..." : "Post My Request"}
                 </button>
               </form>
             </>

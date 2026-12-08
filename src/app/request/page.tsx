@@ -1,58 +1,69 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useCurrentUser } from "@/lib/localAuth";
-import { LocalListing, useListings } from "@/lib/localListings";
-import { saveRequest } from "@/lib/localRequests";
-import { generateId } from "@/lib/localStoreSync";
+import { useAuthUser } from "@/lib/useAuthUser";
+import { createItemRequest, fetchListingById } from "@/lib/marketplace";
+import type { Listing } from "@/lib/types";
 
 function RequestPageContent() {
   const searchParams = useSearchParams();
-  const user = useCurrentUser();
-  const listings = useListings();
+  const { user, loading: authLoading } = useAuthUser();
 
   const listingIdParam = searchParams.get("listingId");
   const itemParam = searchParams.get("item");
-  const isSample = searchParams.get("sample") === "1";
-  const sampleBidding = searchParams.get("bidding") === "1";
 
-  let matchedListing: LocalListing | undefined;
-  if (!isSample) {
-    if (listingIdParam) {
-      matchedListing = listings.find((item) => item.id === listingIdParam);
-    }
-    if (!matchedListing && itemParam) {
-      matchedListing = listings.find((item) => item.name === itemParam);
-    }
-  }
-
-  const itemName = matchedListing?.name || itemParam || "Selected item";
-  const supportsOffers = matchedListing ? matchedListing.bidding : sampleBidding;
-  const isUnavailable = matchedListing?.status === "Unavailable";
-
-  const isOwnListing = Boolean(
-    user &&
-      matchedListing &&
-      ((matchedListing.ownerId && matchedListing.ownerId === user.id) ||
-        (matchedListing.ownerEmail &&
-          matchedListing.ownerEmail.toLowerCase() ===
-            user.email.toLowerCase()))
-  );
-
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [loadingListing, setLoadingListing] = useState(Boolean(listingIdParam));
   const [duration, setDuration] = useState("");
   const [offerAmount, setOfferAmount] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  useEffect(() => {
+    if (!listingIdParam) return;
+    let active = true;
+
+    async function load() {
+      try {
+        const fetched = await fetchListingById(listingIdParam!);
+        if (active) setListing(fetched);
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Could not load listing."
+          );
+        }
+      } finally {
+        if (active) setLoadingListing(false);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [listingIdParam]);
+
+  const itemName = listing?.name || itemParam || "Selected item";
+  const supportsOffers = Boolean(listing?.bidding);
+  const isUnavailable = listing?.status === "Unavailable";
+  const isOwnListing = Boolean(user && listing && listing.ownerId === user.id);
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
     if (!user) {
       setError("Please log in before sending a request.");
+      return;
+    }
+
+    if (!listing) {
+      setError("Listing not found or no longer available.");
       return;
     }
 
@@ -71,25 +82,29 @@ function RequestPageContent() {
       return;
     }
 
-    saveRequest({
-      id: generateId(),
-      itemName,
-      listingId: matchedListing ? matchedListing.id : null,
-      ownerId: matchedListing ? matchedListing.ownerId : null,
-      ownerName: matchedListing?.owner || "Demo Listing Owner",
-      ownerEmail: matchedListing?.ownerEmail || "",
-      ownerContact: matchedListing?.contact || "",
-      requesterId: user.id || user.email,
-      requesterName: user.name || "Student",
-      requesterEmail: user.email || "",
-      duration: duration.trim(),
-      offerAmount: offerAmount.trim() || undefined,
-      message: message.trim(),
-      status: "Pending",
-      createdAt: new Date().toISOString(),
-    });
-
-    setSuccess(true);
+    setSubmitting(true);
+    try {
+      await createItemRequest({
+        listingId: listing.id,
+        itemName: listing.name,
+        ownerId: listing.ownerId,
+        ownerName: listing.ownerName,
+        ownerEmail: listing.ownerEmail,
+        requesterId: user.id,
+        requesterName: user.name,
+        requesterEmail: user.email,
+        duration: duration.trim(),
+        offerAmount: offerAmount.trim() || undefined,
+        message: message.trim(),
+      });
+      setSuccess(true);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to send request."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (success) {
@@ -104,7 +119,7 @@ function RequestPageContent() {
 
           <p className="text-[#6D55A1] mt-4 leading-7">
             Your request for <strong>{itemName}</strong> has been saved.
-            You can check its status and owner contact details once accepted
+            You can chat with the owner and view pickup details once accepted
             from your dashboard.
           </p>
 
@@ -152,34 +167,35 @@ function RequestPageContent() {
               ITEM YOU&apos;RE REQUESTING
             </p>
             <h2 className="text-xl font-black text-[#542F62] mt-2">
-              {itemName}
+              {loadingListing ? "Loading item..." : itemName}
             </h2>
-            {matchedListing ? (
+            {listing ? (
               <p className="text-sm text-[#6D55A1] mt-1">
-                Listed by <strong>{matchedListing.owner}</strong> ({matchedListing.mode} · {matchedListing.price})
+                Listed by <strong>{listing.ownerName}</strong> ({listing.mode} · {listing.price})
               </p>
-            ) : (
-              <p className="text-xs text-[#765B83] mt-1">
-                Sample showcase item — requests on sample items appear in your My Requests list.
+            ) : !loadingListing ? (
+              <p className="text-xs text-[#8B2E3A] mt-1">
+                Please select a valid listing from the homepage to send a request.
               </p>
-            )}
+            ) : null}
           </div>
 
-          {user ? (
-            <div className="mt-5 bg-[#F9E5D5] rounded-xl p-4 text-sm text-[#542F62]">
-              Requesting as <strong>{user.name}</strong> ({user.email})
-            </div>
-          ) : (
-            <div className="mt-5 bg-[#FCE9E8] rounded-xl p-4 text-sm text-[#542F62]">
-              You&apos;re not logged in. Please log in to submit a request.
-              <Link
-                href="/login"
-                className="block font-bold underline mt-2"
-              >
-                Log in here →
-              </Link>
-            </div>
-          )}
+          {!authLoading &&
+            (user ? (
+              <div className="mt-5 bg-[#F9E5D5] rounded-xl p-4 text-sm text-[#542F62]">
+                Requesting as <strong>{user.name}</strong> ({user.email})
+              </div>
+            ) : (
+              <div className="mt-5 bg-[#FCE9E8] rounded-xl p-4 text-sm text-[#542F62]">
+                You&apos;re not logged in. Please log in to submit a request.
+                <Link
+                  href="/login"
+                  className="block font-bold underline mt-2"
+                >
+                  Log in here →
+                </Link>
+              </div>
+            ))}
 
           {isOwnListing && (
             <div className="mt-5 bg-[#FFF0D9] border border-[#E8CFA0] rounded-xl p-4 text-sm text-[#542F62]">
@@ -253,10 +269,14 @@ function RequestPageContent() {
 
             <button
               type="submit"
-              disabled={!user || isOwnListing || isUnavailable}
+              disabled={!user || !listing || isOwnListing || isUnavailable || submitting}
               className="w-full bg-[#6D55A1] text-white py-4 rounded-xl font-black hover:bg-[#542F62] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {supportsOffers ? "Send Request / Offer" : "Send Request"}
+              {submitting
+                ? "Sending..."
+                : supportsOffers
+                ? "Send Request / Offer"
+                : "Send Request"}
             </button>
           </form>
         </div>

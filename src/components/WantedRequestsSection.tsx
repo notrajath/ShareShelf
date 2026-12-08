@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useCurrentUser } from "@/lib/localAuth";
+import { createClient } from "@/lib/supabase/client";
+import { useAuthUser } from "@/lib/useAuthUser";
 import {
-  updateWantedRequestStatus,
-  useWantedRequests,
-  WantedRequest,
-} from "@/lib/localWantedRequests";
+  fetchWantedRequests,
+  setWantedRequestStatus,
+} from "@/lib/marketplace";
+import type { WantedRequest } from "@/lib/types";
 
 const WANTED_CATEGORIES = [
   "All",
@@ -28,10 +29,45 @@ function mapWantedTypeToListingMode(type: WantedRequest["type"]) {
 }
 
 export default function WantedRequestsSection() {
-  const requests = useWantedRequests();
-  const currentUser = useCurrentUser();
+  const { user: currentUser } = useAuthUser();
+  const [requests, setRequests] = useState<WantedRequest[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+
+  useEffect(() => {
+    const supabase = createClient();
+    let active = true;
+
+    async function load() {
+      try {
+        const data = await fetchWantedRequests();
+        if (active) setRequests(data);
+      } catch {
+        // Keep empty list gracefully if not yet configured
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void load();
+
+    const channel = supabase
+      .channel("public:wanted_requests")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "wanted_requests" },
+        () => {
+          void load();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
 
   const openRequests = requests.filter(
     (request) => request.status === "Open"
@@ -50,6 +86,15 @@ export default function WantedRequestsSection() {
 
     return matchesSearch && matchesCategory;
   });
+
+  async function handleFulfill(id: string) {
+    await setWantedRequestStatus(id, "Fulfilled");
+    setRequests((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, status: "Fulfilled" } : item
+      )
+    );
+  }
 
   return (
     <section className="mx-auto max-w-7xl px-6 pb-20">
@@ -113,7 +158,9 @@ export default function WantedRequestsSection() {
         </div>
       )}
 
-      {openRequests.length === 0 ? (
+      {loading ? (
+        <div className="h-44 rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] animate-pulse" />
+      ) : openRequests.length === 0 ? (
         <div className="rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] p-8 text-center">
           <div className="text-4xl">🔎</div>
 
@@ -152,12 +199,7 @@ export default function WantedRequestsSection() {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredRequests.map((request) => {
             const isOwnRequest = Boolean(
-              currentUser &&
-                ((request.requesterId &&
-                  request.requesterId === currentUser.id) ||
-                  (request.requesterEmail &&
-                    request.requesterEmail.toLowerCase() ===
-                      currentUser.email.toLowerCase()))
+              currentUser && request.requesterId === currentUser.id
             );
 
             const prefillHref = `/list?item=${encodeURIComponent(
@@ -207,9 +249,7 @@ export default function WantedRequestsSection() {
                   {isOwnRequest ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        updateWantedRequestStatus(request.id, "Fulfilled")
-                      }
+                      onClick={() => void handleFulfill(request.id)}
                       className="mt-4 block w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-center text-sm font-bold text-[#542F62] transition hover:bg-[#F3E4F2]"
                     >
                       ✓ Mark as Fulfilled

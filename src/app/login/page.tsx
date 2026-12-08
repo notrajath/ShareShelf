@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { login, signup } from "@/lib/localAuth";
-import { ensureDemoData, loginAsDemoStudent } from "@/lib/demoSeed";
+import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [isSignup, setIsSignup] = useState(false);
@@ -17,47 +16,54 @@ export default function LoginPage() {
 
   const router = useRouter();
 
-  async function handleDemoLogin(which: "studentA" | "studentB") {
-    setError("");
-    setNotice("");
-    setLoading(true);
-    try {
-      await loginAsDemoStudent(which);
-      router.push("/");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Demo login failed.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleResetDemo() {
-    setError("");
-    setNotice("");
-    setLoading(true);
-    try {
-      await ensureDemoData(true);
-      setNotice("Demo accounts, listings, and requests have been reset.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Reset failed.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setNotice("");
     setLoading(true);
 
     try {
-      if (isSignup) {
-        await signup(name, email, password);
-      } else {
-        await login(email, password);
-      }
+      const supabase = createClient();
+      const normalizedEmail = email.trim().toLowerCase();
 
-      router.push("/");
+      if (isSignup) {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: {
+            data: {
+              full_name: name.trim(),
+            },
+          },
+        });
+
+        if (signUpError) {
+          throw new Error(signUpError.message);
+        }
+
+        if (data.session) {
+          router.push("/");
+          router.refresh();
+          return;
+        }
+
+        setNotice(
+          "Account created! Check your email inbox to confirm your address, then log in."
+        );
+        setIsSignup(false);
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+
+        if (signInError) {
+          throw new Error(signInError.message);
+        }
+
+        router.push("/");
+        router.refresh();
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
@@ -70,7 +76,6 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-[#FFF9F3] flex items-center justify-center px-5 py-10">
       <div className="w-full max-w-5xl grid md:grid-cols-2 bg-white rounded-3xl overflow-hidden shadow-xl border border-[#E8D9E5]">
-
         {/* LEFT PANEL */}
         <div className="bg-[#542F62] text-white p-10 md:p-14 flex flex-col justify-between">
           <Link href="/" className="text-3xl font-black">
@@ -119,7 +124,7 @@ export default function LoginPage() {
 
             <p className="text-[#756879] mt-2">
               {isSignup
-                ? "Join your campus sharing community."
+                ? "Join your campus sharing community across any device."
                 : "Log in to continue to your campus community."}
             </p>
           </div>
@@ -151,7 +156,7 @@ export default function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder="you@campus.edu"
                 required
                 className="w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10"
               />
@@ -166,7 +171,7 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
+                placeholder="At least 6 characters"
                 minLength={6}
                 required
                 className="w-full rounded-xl border border-[#D9C6D8] bg-white px-4 py-3 text-[#35283A] placeholder:text-[#8A7C8D] outline-none focus:border-[#542F62] focus:ring-2 focus:ring-[#542F62]/10"
@@ -176,6 +181,12 @@ export default function LoginPage() {
             {error && (
               <div className="bg-[#FCE9E8] border border-[#E8B8B8] text-[#8B2E3A] rounded-xl p-3 text-sm font-semibold">
                 {error}
+              </div>
+            )}
+
+            {notice && (
+              <div className="bg-green-50 border border-green-200 text-green-800 rounded-xl p-3 text-sm font-semibold">
+                {notice}
               </div>
             )}
 
@@ -199,6 +210,7 @@ export default function LoginPage() {
               onClick={() => {
                 setIsSignup(!isSignup);
                 setError("");
+                setNotice("");
               }}
               className="font-bold text-[#542F62] hover:text-[#8B5D91]"
             >
@@ -206,43 +218,10 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <div className="mt-8 rounded-2xl bg-[#F5EDF5] p-4 text-sm text-[#542F62]">
-            <p className="font-bold">Quick DTL Demo Mode</p>
-            <p className="mt-1 text-xs text-[#756879]">
-              Try a 2-student lending &amp; requesting flow instantly (accounts
-              are stored locally in this browser).
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin("studentA")}
-                className="rounded-lg bg-[#542F62] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#3E214B] disabled:opacity-60"
-              >
-                Demo as Aarav (Lender)
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin("studentB")}
-                className="rounded-lg bg-[#AF68A2] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#92528A] disabled:opacity-60"
-              >
-                Demo as Maya (Borrower)
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleResetDemo}
-                className="rounded-lg border border-[#D9C6D8] bg-white px-3 py-2 text-xs font-bold text-[#542F62] transition hover:bg-[#FFF9F3] disabled:opacity-60"
-              >
-                Reset Demo Data
-              </button>
-            </div>
-            {notice && (
-              <p className="mt-2 text-xs font-semibold text-green-700">
-                {notice}
-              </p>
-            )}
+          <div className="mt-8 rounded-2xl bg-[#F5EDF5] p-4 text-xs text-[#542F62] leading-5">
+            <strong>Cloud Sync Enabled:</strong> Your account, listings, photos,
+            requests, and messages are stored securely in Supabase and sync
+            across devices.
           </div>
         </div>
       </div>

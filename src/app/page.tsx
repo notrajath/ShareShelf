@@ -1,97 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { logout, useCurrentUser } from "@/lib/localAuth";
-import { LocalListing, useListings } from "@/lib/localListings";
-import { ensureDemoData } from "@/lib/demoSeed";
+import { createClient } from "@/lib/supabase/client";
+import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
+import { fetchListings } from "@/lib/marketplace";
+import type { Listing } from "@/lib/types";
 import WantedRequestsSection from "@/components/WantedRequestsSection";
-
-type DisplayItem = {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  price: string;
-  owner: string;
-  ownerId?: string;
-  ownerEmail?: string;
-  condition: string;
-  mode: string;
-  image?: string;
-  emoji?: string;
-  color?: string;
-  bidding?: boolean;
-  status?: "Available" | "Unavailable";
-  isSample?: boolean;
-};
-
-const sampleItems: DisplayItem[] = [
-  {
-    id: "sample-1",
-    name: "Engineering Mathematics",
-    category: "Books",
-    description:
-      "B.S. Grewal textbook with clean pages and highlighted key formulas for Semester 1 & 2 exams.",
-    price: "₹20 / day",
-    owner: "Rahul S.",
-    condition: "Like New",
-    emoji: "📚",
-    color: "bg-[#F6E1E9]",
-    mode: "Borrow",
-    bidding: false,
-    status: "Available",
-    isSample: true,
-  },
-  {
-    id: "sample-2",
-    name: "Scientific Calculator",
-    category: "Electronics",
-    description:
-      "Casio FX-991EX ClassWiz calculator with fresh battery, ideal for engineering and stats exams.",
-    price: "₹15 / day",
-    owner: "Ananya R.",
-    condition: "Good",
-    emoji: "🧮",
-    color: "bg-[#FBE7D7]",
-    mode: "Borrow",
-    bidding: true,
-    status: "Available",
-    isSample: true,
-  },
-  {
-    id: "sample-3",
-    name: "Cricket Bat",
-    category: "Sports",
-    description:
-      "Full-size willow cricket bat with fresh grip for weekend hostel matches.",
-    price: "₹30 / day",
-    owner: "Arjun K.",
-    condition: "Good",
-    emoji: "🏏",
-    color: "bg-[#EAE0F2]",
-    mode: "Rent",
-    bidding: false,
-    status: "Available",
-    isSample: true,
-  },
-  {
-    id: "sample-4",
-    name: "Drawing Instruments",
-    category: "Stationery",
-    description:
-      "Complete geometry & engineering drawing compass box with set squares and French curves.",
-    price: "₹10 / day",
-    owner: "Priya M.",
-    condition: "Like New",
-    emoji: "📐",
-    color: "bg-[#FCE9E8]",
-    mode: "Exchange",
-    bidding: true,
-    status: "Available",
-    isSample: true,
-  },
-];
 
 const categories = [
   { name: "All Items", emoji: "✨" },
@@ -106,41 +21,64 @@ const categories = [
 ];
 
 export default function Home() {
-  const currentUser = useCurrentUser();
-  const savedListings = useListings();
+  const { user: currentUser } = useAuthUser();
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [loadingListings, setLoadingListings] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All Items");
-  const [selectedItem, setSelectedItem] = useState<DisplayItem | null>(null);
-  const [loadingDemo, setLoadingDemo] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<Listing | null>(null);
 
-  const mappedSavedItems: DisplayItem[] = savedListings.map(
-    (item: LocalListing) => ({
-      id: item.id,
-      name: item.name,
-      category: item.category,
-      description: item.description,
-      price: item.price,
-      owner: item.owner,
-      ownerId: item.ownerId,
-      ownerEmail: item.ownerEmail,
-      condition: item.condition,
-      mode: item.mode,
-      image: item.image,
-      bidding: item.bidding,
-      status: item.status || "Available",
-      isSample: false,
-    })
-  );
+  useEffect(() => {
+    const supabase = createClient();
+    let active = true;
 
-  const items: DisplayItem[] = [...mappedSavedItems, ...sampleItems];
+    async function load() {
+      try {
+        const data = await fetchListings();
+        if (active) {
+          setListings(data);
+          setLoadError("");
+        }
+      } catch (err) {
+        if (active) {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : "Could not load listings from database."
+          );
+        }
+      } finally {
+        if (active) setLoadingListings(false);
+      }
+    }
+
+    void load();
+
+    const channel = supabase
+      .channel("public:listings")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "listings" },
+        () => {
+          void load();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, []);
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filteredItems = items.filter((item) => {
+  const filteredItems = listings.filter((item) => {
     const matchesSearch =
       !normalizedSearch ||
       item.name.toLowerCase().includes(normalizedSearch) ||
       item.category.toLowerCase().includes(normalizedSearch) ||
-      item.owner.toLowerCase().includes(normalizedSearch) ||
+      item.ownerName.toLowerCase().includes(normalizedSearch) ||
       item.description.toLowerCase().includes(normalizedSearch);
 
     const matchesCategory =
@@ -149,33 +87,14 @@ export default function Home() {
     return matchesSearch && matchesCategory;
   });
 
-  function getIsOwner(item: DisplayItem) {
-    return Boolean(
-      currentUser &&
-        !item.isSample &&
-        ((item.ownerId && item.ownerId === currentUser.id) ||
-          (item.ownerEmail &&
-            item.ownerEmail.toLowerCase() === currentUser.email.toLowerCase()))
-    );
+  function getIsOwner(item: Listing) {
+    return Boolean(currentUser && item.ownerId === currentUser.id);
   }
 
-  function getRequestHref(item: DisplayItem) {
-    return item.isSample
-      ? `/request?item=${encodeURIComponent(item.name)}&sample=1&bidding=${
-          item.bidding ? "1" : "0"
-        }`
-      : `/request?listingId=${encodeURIComponent(item.id)}&item=${encodeURIComponent(
-          item.name
-        )}`;
-  }
-
-  async function handleLoadDemo() {
-    setLoadingDemo(true);
-    try {
-      await ensureDemoData(false);
-    } finally {
-      setLoadingDemo(false);
-    }
+  function getRequestHref(item: Listing) {
+    return `/request?listingId=${encodeURIComponent(item.id)}&item=${encodeURIComponent(
+      item.name
+    )}`;
   }
 
   return (
@@ -216,7 +135,7 @@ export default function Home() {
                 </Link>
 
                 <button
-                  onClick={() => logout()}
+                  onClick={() => void signOutUser()}
                   className="px-3 py-2 text-sm font-bold text-[#542F62] hover:text-[#AF68A2] transition"
                 >
                   Log Out
@@ -375,136 +294,146 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {savedListings.length === 0 && (
-              <button
-                type="button"
-                onClick={handleLoadDemo}
-                disabled={loadingDemo}
-                className="rounded-xl border border-[#D8869D] bg-[#FFF9F3] px-4 py-2 text-xs font-bold text-[#542F62] hover:bg-[#F6E1E9] transition disabled:opacity-60"
-              >
-                {loadingDemo ? "Loading..." : "✨ Load Sample Demo Data"}
-              </button>
-            )}
-
-            <span className="text-sm font-bold text-[#6D55A1]">
-              {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"} found
-            </span>
-          </div>
+          <span className="text-sm font-bold text-[#6D55A1]">
+            {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"} found
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-9">
-          {filteredItems.map((item) => {
-            const isOwner = getIsOwner(item);
-            const isUnavailable = item.status === "Unavailable";
+        {loadError && (
+          <div className="mt-6 rounded-2xl border border-[#E8B8B8] bg-[#FCE9E8] p-4 text-sm font-semibold text-[#8B2E3A]">
+            {loadError}
+          </div>
+        )}
 
-            return (
-              <article
-                key={item.id}
-                className="bg-[#FFF9F3] rounded-2xl border border-[#EBD5D9] overflow-hidden hover:shadow-xl hover:-translate-y-1 transition duration-300 flex flex-col"
-              >
-                {/* ITEM IMAGE */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedItem(item)}
-                  className={`${item.color || "bg-[#F5EDF5]"} h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer`}
+        {loadingListings ? (
+          <div className="mt-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[1, 2, 3, 4].map((skeleton) => (
+              <div
+                key={skeleton}
+                className="h-80 rounded-2xl border border-[#EBD5D9] bg-[#FFF9F3] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="text-center py-16 bg-[#FFF9F3] rounded-2xl mt-8 border border-[#EBD5D9]">
+            <div className="text-5xl">📦</div>
+            <h3 className="font-bold text-xl mt-4 text-[#542F62]">
+              {listings.length === 0 ? "No items shared yet" : "No items found"}
+            </h3>
+            <p className="text-[#765B83] mt-2">
+              {listings.length === 0
+                ? "Be the first student on campus to share an item!"
+                : "Try another search or category, or post a wanted request below."}
+            </p>
+            <Link
+              href="/list"
+              className="mt-5 inline-block rounded-xl bg-[#542F62] px-6 py-3 text-sm font-bold text-white hover:bg-[#3E214B]"
+            >
+              + List an Item
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-9">
+            {filteredItems.map((item) => {
+              const isOwner = getIsOwner(item);
+              const isUnavailable = item.status === "Unavailable";
+
+              return (
+                <article
+                  key={item.id}
+                  className="bg-[#FFF9F3] rounded-2xl border border-[#EBD5D9] overflow-hidden hover:shadow-xl hover:-translate-y-1 transition duration-300 flex flex-col"
                 >
-                  {item.image ? (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="text-7xl">{item.emoji || "📦"}</div>
-                  )}
-
-                  {isUnavailable && (
-                    <span className="absolute top-3 left-3 rounded-full bg-[#542F62] px-3 py-1 text-[11px] font-bold text-white shadow">
-                      Unavailable
-                    </span>
-                  )}
-
-                  {!isUnavailable && item.bidding && (
-                    <span className="absolute top-3 left-3 rounded-full bg-[#FFF0D9] px-3 py-1 text-[11px] font-bold text-[#8A5A12] shadow-sm">
-                      💬 Offers Open
-                    </span>
-                  )}
-                </button>
-
-                <div className="p-5 flex-1 flex flex-col">
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-xs font-bold text-[#8A4E82]">
-                      {item.category}
-                    </span>
-
-                    <span className="text-[11px] bg-[#F6E1E9] text-[#542F62] px-3 py-1 rounded-full font-bold">
-                      {item.mode}
-                    </span>
-                  </div>
-
+                  {/* ITEM IMAGE */}
                   <button
                     type="button"
                     onClick={() => setSelectedItem(item)}
-                    className="text-left font-extrabold text-lg mt-3 text-[#542F62] hover:text-[#AF68A2] transition cursor-pointer"
+                    className="bg-[#F5EDF5] h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer"
                   >
-                    {item.name}
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="text-7xl">📦</div>
+                    )}
+
+                    {isUnavailable && (
+                      <span className="absolute top-3 left-3 rounded-full bg-[#542F62] px-3 py-1 text-[11px] font-bold text-white shadow">
+                        Unavailable
+                      </span>
+                    )}
+
+                    {!isUnavailable && item.bidding && (
+                      <span className="absolute top-3 left-3 rounded-full bg-[#FFF0D9] px-3 py-1 text-[11px] font-bold text-[#8A5A12] shadow-sm">
+                        💬 Offers Open
+                      </span>
+                    )}
                   </button>
 
-                  <p className="text-sm text-[#765B83] mt-2">
-                    {item.condition} · By {item.owner}
-                  </p>
+                  <div className="p-5 flex-1 flex flex-col">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-xs font-bold text-[#8A4E82]">
+                        {item.category}
+                      </span>
 
-                  <div className="border-t border-[#EBD5D9] mt-auto pt-4 flex justify-between items-center gap-2">
-                    <span className="font-black text-[#542F62]">
-                      {item.price}
-                    </span>
+                      <span className="text-[11px] bg-[#F6E1E9] text-[#542F62] px-3 py-1 rounded-full font-bold">
+                        {item.mode}
+                      </span>
+                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedItem(item)}
-                        className="border border-[#D9C2D8] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#F6E1E9] transition"
-                      >
-                        Details
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem(item)}
+                      className="text-left font-extrabold text-lg mt-3 text-[#542F62] hover:text-[#AF68A2] transition cursor-pointer"
+                    >
+                      {item.name}
+                    </button>
 
-                      {isOwner ? (
-                        <Link
-                          href="/dashboard"
-                          className="bg-[#F6E1E9] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#EAD1DC] transition"
+                    <p className="text-sm text-[#765B83] mt-2">
+                      {item.condition} · By {item.ownerName}
+                    </p>
+
+                    <div className="border-t border-[#EBD5D9] mt-auto pt-4 flex justify-between items-center gap-2">
+                      <span className="font-black text-[#542F62]">
+                        {item.price}
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItem(item)}
+                          className="border border-[#D9C2D8] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#F6E1E9] transition"
                         >
-                          Your Listing
-                        </Link>
-                      ) : isUnavailable ? (
-                        <span className="bg-[#EFE7EF] text-[#765B83] px-3 py-2 rounded-lg text-xs font-bold">
-                          Borrowed
-                        </span>
-                      ) : (
-                        <Link
-                          href={getRequestHref(item)}
-                          className="bg-[#542F62] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-[#3E214B] transition"
-                        >
-                          {item.bidding ? "Offer / Request" : "Request"}
-                        </Link>
-                      )}
+                          Details
+                        </button>
+
+                        {isOwner ? (
+                          <Link
+                            href="/dashboard"
+                            className="bg-[#F6E1E9] text-[#542F62] px-3 py-2 rounded-lg text-xs font-bold hover:bg-[#EAD1DC] transition"
+                          >
+                            Your Listing
+                          </Link>
+                        ) : isUnavailable ? (
+                          <span className="bg-[#EFE7EF] text-[#765B83] px-3 py-2 rounded-lg text-xs font-bold">
+                            Borrowed
+                          </span>
+                        ) : (
+                          <Link
+                            href={getRequestHref(item)}
+                            className="bg-[#542F62] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-[#3E214B] transition"
+                          >
+                            {item.bidding ? "Offer / Request" : "Request"}
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {filteredItems.length === 0 && (
-          <div className="text-center py-16 bg-[#FFF9F3] rounded-2xl mt-8 border border-[#EBD5D9]">
-            <div className="text-5xl">🔍</div>
-            <h3 className="font-bold text-xl mt-4 text-[#542F62]">
-              No items found
-            </h3>
-            <p className="text-[#765B83] mt-2">
-              Try another search or category, or post a wanted request below.
-            </p>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
@@ -569,7 +498,7 @@ export default function Home() {
               {
                 icon: "🤝",
                 title: "02. Connect",
-                description: "Request an item or submit an optional offer.",
+                description: "Request an item, propose an offer, and chat live.",
               },
               {
                 icon: "♻️",
@@ -649,17 +578,15 @@ export default function Home() {
             className="w-full max-w-lg overflow-hidden rounded-3xl border border-[#EBD5D9] bg-[#FFF9F3] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div
-              className={`${selectedItem.color || "bg-[#F5EDF5]"} relative flex h-56 items-center justify-center overflow-hidden`}
-            >
-              {selectedItem.image ? (
+            <div className="bg-[#F5EDF5] relative flex h-56 items-center justify-center overflow-hidden">
+              {selectedItem.imageUrl ? (
                 <img
-                  src={selectedItem.image}
+                  src={selectedItem.imageUrl}
                   alt={selectedItem.name}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="text-8xl">{selectedItem.emoji || "📦"}</div>
+                <div className="text-8xl">📦</div>
               )}
 
               <button
@@ -695,7 +622,7 @@ export default function Home() {
               </h3>
 
               <p className="mt-1 text-sm text-[#765B83]">
-                Shared by <strong>{selectedItem.owner}</strong>
+                Shared by <strong>{selectedItem.ownerName}</strong>
               </p>
 
               <p className="mt-4 text-sm leading-6 text-[#542F62]">
