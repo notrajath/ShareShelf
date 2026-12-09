@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   fetchIncomingMessagesForUser,
+  fetchIncomingWantedMessagesForUser,
   fetchUserRequests,
 } from "@/lib/marketplace";
 import {
@@ -13,7 +14,12 @@ import {
   markNotificationKeysRead,
   saveReadNotificationKeys,
 } from "@/lib/notifications";
-import type { AuthUser, ItemRequest, RequestMessage } from "@/lib/types";
+import type {
+  AuthUser,
+  ItemRequest,
+  RequestMessage,
+  WantedMessage,
+} from "@/lib/types";
 
 type AppNotification = {
   key: string;
@@ -27,7 +33,8 @@ type AppNotification = {
 function buildNotifications(
   user: AuthUser,
   requests: ItemRequest[],
-  messages: RequestMessage[]
+  messages: RequestMessage[],
+  wantedMessages: WantedMessage[]
 ): AppNotification[] {
   const items: AppNotification[] = [];
 
@@ -83,6 +90,23 @@ function buildNotifications(
     });
   }
 
+  for (const wmsg of wantedMessages) {
+    items.push({
+      key: `wmsg:${wmsg.id}`,
+      kind: "message",
+      title: `Wanted chat: ${wmsg.senderName}`,
+      subtitle: `${wmsg.wantedItemName}: "${wmsg.body}"`,
+      href: `/dashboard?tab=${encodeURIComponent(
+        "My Wanted"
+      )}&wantedId=${encodeURIComponent(
+        wmsg.wantedId || ""
+      )}&helperId=${encodeURIComponent(
+        wmsg.helperId
+      )}&wantedItem=${encodeURIComponent(wmsg.wantedItemName)}&chat=1`,
+      createdAt: wmsg.createdAt,
+    });
+  }
+
   return items.sort(
     (a, b) =>
       new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -116,13 +140,20 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
 
     async function syncNotifications(isRealtimeEvent: boolean) {
       try {
-        const [requests, incomingMessages] = await Promise.all([
-          fetchUserRequests(),
-          fetchIncomingMessagesForUser(user.id),
-        ]);
+        const [requests, incomingMessages, incomingWantedMessages] =
+          await Promise.all([
+            fetchUserRequests(),
+            fetchIncomingMessagesForUser(user.id),
+            fetchIncomingWantedMessagesForUser(user.id),
+          ]);
         if (!active) return;
 
-        const nextList = buildNotifications(user, requests, incomingMessages);
+        const nextList = buildNotifications(
+          user,
+          requests,
+          incomingMessages,
+          incomingWantedMessages
+        );
         const currentRead = loadReadNotificationKeys(user.id);
         setReadKeys(currentRead);
         setNotifications(nextList);
@@ -160,7 +191,14 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
       )
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "request_messages" },
+        { event: "*", schema: "public", table: "request_messages" },
+        () => {
+          void syncNotifications(true);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "wanted_messages" },
         () => {
           void syncNotifications(true);
         }

@@ -75,3 +75,17 @@ export type WantedRequest = {
   status: "Open" | "Fulfilled";
   createdAt: string;
 };
+
+export type WantedMessage = {
+  id: string;
+  wantedId: string | null;
+  wantedItemName: string;
+  posterId: string;
+  posterName: string;
+  helperId: string;
+  helperName: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+};

@@ -9,11 +9,13 @@ import { getListingFallbackImage } from "@/lib/categoryVisuals";
 import {
   acceptItemRequest,
   acceptWinningBid,
-  cancelItemRequest,
+  clearWantedThreadMessages,
   confirmListingSold,
+  deleteItemRequest,
   fetchAllBids,
   fetchListings,
   fetchUserRequests,
+  fetchWantedMessagesForUser,
   fetchWantedRequests,
   formatRemainingHold,
   getListingLifecycle,
@@ -30,9 +32,11 @@ import type {
   ItemRequest,
   Listing,
   ListingBid,
+  WantedMessage,
   WantedRequest,
 } from "@/lib/types";
 import RequestChatPanel from "@/components/RequestChatPanel";
+import WantedChatPanel from "@/components/WantedChatPanel";
 import NotificationBell from "@/components/NotificationBell";
 import { markNotificationKeysRead } from "@/lib/notifications";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
@@ -76,12 +80,16 @@ function DashboardContent() {
   const searchKey = searchParams.toString();
   const paramTab = searchParams.get("tab") as DashboardTab | null;
   const paramRequestId = searchParams.get("requestId");
+  const paramWantedId = searchParams.get("wantedId");
+  const paramHelperId = searchParams.get("helperId");
+  const paramWantedItem = searchParams.get("wantedItem");
   const paramOpenChat = searchParams.get("chat") === "1";
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [bids, setBids] = useState<ListingBid[]>([]);
   const [requests, setRequests] = useState<ItemRequest[]>([]);
   const [wantedRequests, setWantedRequests] = useState<WantedRequest[]>([]);
+  const [wantedMessages, setWantedMessages] = useState<WantedMessage[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
@@ -123,17 +131,20 @@ function DashboardContent() {
 
     async function loadAll() {
       try {
-        const [allListings, allBids, myReqs, allWanted] = await Promise.all([
-          fetchListings(),
-          fetchAllBids(),
-          fetchUserRequests(),
-          fetchWantedRequests(),
-        ]);
+        const [allListings, allBids, myReqs, allWanted, allWantedMsgs] =
+          await Promise.all([
+            fetchListings(),
+            fetchAllBids(),
+            fetchUserRequests(),
+            fetchWantedRequests(),
+            fetchWantedMessagesForUser(),
+          ]);
         if (!active) return;
         setListings(allListings);
         setBids(allBids);
         setRequests(myReqs);
         setWantedRequests(allWanted);
+        setWantedMessages(allWantedMsgs);
         if (paramRequestId && !paramOpenChat && user) {
           markNotificationKeysRead(user.id, [
             `req:${paramRequestId}:Pending`,
@@ -176,6 +187,11 @@ function DashboardContent() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "wanted_requests" },
+        () => void loadAll()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "wanted_messages" },
         () => void loadAll()
       )
       .subscribe();
@@ -236,15 +252,98 @@ function DashboardContent() {
     (request) => request.requesterId === user.id
   );
 
-  const pendingReceived = receivedRequests.filter(
+  function getRequestPastReason(request: ItemRequest): string | null {
+    const matchedListing = listings.find((l) => l.id === request.listingId);
+    if (!matchedListing) {
+      return "Listing Deleted";
+    }
+    const lifecycle = getListingLifecycle(matchedListing);
+    if (lifecycle.effectiveStatus === "Unavailable") {
+      return `Listing ${getUnavailableLabel(matchedListing.mode)}`;
+    }
+    if (request.status === "Rejected") {
+      return "Declined";
+    }
+    return null;
+  }
+
+  const activeReceivedRequests = receivedRequests.filter(
+    (request) => !getRequestPastReason(request)
+  );
+  const pastReceivedRequests = receivedRequests.filter((request) =>
+    Boolean(getRequestPastReason(request))
+  );
+
+  const activeMyRequests = myRequests.filter(
+    (request) => !getRequestPastReason(request)
+  );
+  const pastMyRequests = myRequests.filter((request) =>
+    Boolean(getRequestPastReason(request))
+  );
+
+  type WantedThread = {
+    threadKey: string;
+    wantedId: string | null;
+    wantedItemName: string;
+    posterId: string;
+    posterName: string;
+    helperId: string;
+    helperName: string;
+    lastMessage: WantedMessage;
+  };
+
+  const wantedThreadMap = new Map<string, WantedThread>();
+  for (const msg of wantedMessages) {
+    const threadKey = getWantedThreadKey({
+      wantedId: msg.wantedId,
+      posterId: msg.posterId,
+      helperId: msg.helperId,
+      wantedItemName: msg.wantedItemName,
+    });
+    wantedThreadMap.set(threadKey, {
+      threadKey,
+      wantedId: msg.wantedId,
+      wantedItemName: msg.wantedItemName,
+      posterId: msg.posterId,
+      posterName: msg.posterName,
+      helperId: msg.helperId,
+      helperName: msg.helperName,
+      lastMessage: msg,
+    });
+  }
+  const allWantedThreads = Array.from(wantedThreadMap.values());
+
+  const activeMyWantedRequests = myWantedRequests.filter(
+    (request) => request.status === "Open"
+  );
+  const pastMyWantedRequests = myWantedRequests.filter(
+    (request) => request.status === "Fulfilled"
+  );
+  const deletedWantedPosterThreads = allWantedThreads.filter(
+    (t) =>
+      t.posterId === user.id &&
+      (!t.wantedId || !wantedRequests.some((w) => w.id === t.wantedId))
+  );
+
+  const helperWantedThreads = allWantedThreads.filter(
+    (t) => t.helperId === user.id
+  );
+  const activeHelperWantedThreads = helperWantedThreads.filter((t) => {
+    const parent = wantedRequests.find((w) => w.id === t.wantedId);
+    return Boolean(parent && parent.status === "Open");
+  });
+  const pastHelperWantedThreads = helperWantedThreads.filter((t) => {
+    const parent = wantedRequests.find((w) => w.id === t.wantedId);
+    return !parent || parent.status === "Fulfilled";
+  });
+
+  const pendingReceived = activeReceivedRequests.filter(
     (request) => request.status === "Pending"
   );
   const acceptedRequests = myRequests.filter(
     (request) => request.status === "Accepted"
   );
-  const openWantedCount = myWantedRequests.filter(
-    (request) => request.status === "Open"
-  ).length;
+  const openWantedCount = activeMyWantedRequests.length;
 
   function isChatOpen(requestId: string) {
     if (Object.prototype.hasOwnProperty.call(openChatIds, requestId)) {
@@ -413,14 +512,44 @@ function DashboardContent() {
     }
   }
 
-  async function handleCancelRequest(requestId: string) {
+  function getWantedThreadKey(params: {
+    wantedId: string | null;
+    posterId: string;
+    helperId: string;
+    wantedItemName: string;
+  }) {
+    return `wanted:${params.wantedId || "deleted"}:${params.posterId}:${
+      params.helperId
+    }:${params.wantedItemName}`;
+  }
+
+  function isWantedThreadOpen(threadKey: string, wantedId: string | null, helperId: string, itemName: string) {
+    if (Object.prototype.hasOwnProperty.call(openChatIds, threadKey)) {
+      return openChatIds[threadKey];
+    }
+    const matchesParamId =
+      paramWantedId !== null &&
+      ((paramWantedId === "" && wantedId === null && paramWantedItem === itemName) ||
+        paramWantedId === wantedId);
+    return Boolean(paramOpenChat && matchesParamId && (!paramHelperId || paramHelperId === helperId));
+  }
+
+  function toggleWantedThread(threadKey: string, currentlyOpen: boolean) {
+    setOpenChatIds((prev) => ({
+      ...prev,
+      [threadKey]: !currentlyOpen,
+    }));
+  }
+
+  async function handleDeleteRequest(requestId: string) {
     setActionError("");
     try {
-      await cancelItemRequest(requestId);
+      await deleteItemRequest(requestId);
       setRequests((prev) => prev.filter((r) => r.id !== requestId));
+      setActionNotice("Request and chat deleted.");
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Failed to cancel request."
+        err instanceof Error ? err.message : "Failed to delete request."
       );
     }
   }
@@ -459,6 +588,12 @@ function DashboardContent() {
     try {
       await removeListing(id);
       setListings((prev) => prev.filter((l) => l.id !== id));
+      setRequests((prev) =>
+        prev.map((r) => (r.listingId === id ? { ...r, listingId: null } : r))
+      );
+      setActionNotice(
+        "Listing deleted. Related requests & chats moved to Past Requests."
+      );
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to delete listing."
@@ -535,9 +670,45 @@ function DashboardContent() {
     try {
       await removeWantedRequest(id);
       setWantedRequests((prev) => prev.filter((w) => w.id !== id));
+      setWantedMessages((prev) =>
+        prev.map((m) => (m.wantedId === id ? { ...m, wantedId: null } : m))
+      );
+      setActionNotice(
+        "Wanted post deleted. Any existing chats moved to Past Wanted & Chats."
+      );
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to delete wanted post."
+      );
+    }
+  }
+
+  async function handleDeleteWantedThread(thread: {
+    wantedId: string | null;
+    posterId: string;
+    helperId: string;
+    wantedItemName: string;
+  }) {
+    setActionError("");
+    try {
+      await clearWantedThreadMessages(thread);
+      setWantedMessages((prev) =>
+        prev.filter(
+          (m) =>
+            !(
+              m.posterId === thread.posterId &&
+              m.helperId === thread.helperId &&
+              (thread.wantedId
+                ? m.wantedId === thread.wantedId
+                : m.wantedId === null &&
+                  m.wantedItemName === thread.wantedItemName)
+            )
+        )
+      );
+      setActionNotice("Wanted chat deleted.");
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to delete wanted chat."
       );
     }
   }
@@ -1042,206 +1213,268 @@ function DashboardContent() {
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-4">
-                      {receivedRequests.map((request) => {
-                        const matchedListing = listings.find(
-                          (l) => l.id === request.listingId
-                        );
-                        const lifecycle = matchedListing
-                          ? getListingLifecycle(matchedListing)
-                          : null;
-                        const listingAlreadyAccepted = Boolean(
-                          request.listingId &&
-                            requests.some(
-                              (r) =>
-                                r.listingId === request.listingId &&
-                                r.status === "Accepted" &&
-                                r.id !== request.id
-                            )
-                        );
-                        const detailLabel =
-                          matchedListing?.mode === "Sell"
-                            ? "Pickup / payment note"
-                            : matchedListing?.mode === "Giveaway"
-                            ? "Preferred pickup time"
-                            : matchedListing?.mode === "Exchange"
-                            ? "Exchange item offered"
-                            : "Requested duration";
-                        const unavailableLabel = getUnavailableLabel(
-                          matchedListing?.mode || "Borrow"
-                        );
+                    <div className="space-y-8">
+                      {(() => {
+                        const renderReceivedCard = (
+                          request: ItemRequest,
+                          pastReason: string | null
+                        ) => {
+                          const matchedListing = listings.find(
+                            (l) => l.id === request.listingId
+                          );
+                          const lifecycle = matchedListing
+                            ? getListingLifecycle(matchedListing)
+                            : null;
+                          const listingAlreadyAccepted = Boolean(
+                            request.listingId &&
+                              requests.some(
+                                (r) =>
+                                  r.listingId === request.listingId &&
+                                  r.status === "Accepted" &&
+                                  r.id !== request.id
+                              )
+                          );
+                          const detailLabel =
+                            matchedListing?.mode === "Sell"
+                              ? "Pickup / payment note"
+                              : matchedListing?.mode === "Giveaway"
+                              ? "Preferred pickup time"
+                              : matchedListing?.mode === "Exchange"
+                              ? "Exchange item offered"
+                              : "Requested duration";
+                          const unavailableLabel = getUnavailableLabel(
+                            matchedListing?.mode || "Borrow"
+                          );
+                          const isHighlighted = paramRequestId === request.id;
 
-                        const isHighlighted = paramRequestId === request.id;
-
-                        return (
-                          <div
-                            key={request.id}
-                            id={`request-${request.id}`}
-                            className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm sm:p-6 transition ${
-                              isHighlighted
-                                ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
-                                : "border-[var(--border-soft)]"
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
-                                  {request.itemName}
-                                </span>
-
-                                <h3 className="mt-3 text-lg font-extrabold">
-                                  {request.requesterName}
-                                </h3>
-
-                                <p className="mt-1 text-sm text-[var(--text-muted)]">
-                                  {request.requesterEmail}
-                                </p>
-                              </div>
-
-                              <span
-                                className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
-                                  request.status
-                                )}`}
-                              >
-                                {request.status === "Accepted" &&
-                                lifecycle?.canReverse
-                                  ? `Accepted (${formatRemainingHold(
-                                      lifecycle.remainingHoldMs
-                                    )})`
-                                  : request.status}
-                              </span>
-                            </div>
-
-                            {request.offerAmount && (
-                              <div className="mt-4 rounded-xl bg-amber-100 p-3.5 text-sm font-bold text-amber-900">
-                                💬 {request.offerAmount}
-                              </div>
-                            )}
-
-                            <div className="mt-4 rounded-xl bg-[var(--bg-page-alt)] p-4">
-                              <p className="text-sm font-semibold">
-                                {detailLabel}
-                              </p>
-                              <p className="mt-1 text-sm text-[var(--text-muted)]">
-                                {request.duration || "Not specified"}
-                              </p>
-
-                              {request.message && (
-                                <>
-                                  <p className="mt-4 text-sm font-semibold">
-                                    Message
-                                  </p>
-                                  <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
-                                    {request.message}
-                                  </p>
-                                </>
-                              )}
-                            </div>
-
-                            {request.status === "Pending" &&
-                              listingAlreadyAccepted && (
-                                <p className="mt-3 text-xs font-semibold text-amber-800">
-                                  ⏳ Held as backup — you currently accepted
-                                  another student. Reverse that acceptance to
-                                  accept this request instead.
-                                </p>
-                              )}
-
-                            {request.status === "Accepted" &&
-                              matchedListing &&
-                              lifecycle?.canReverse && (
-                                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-                                  <p className="font-bold">
-                                    ⏳ 24-Hour Reservation Hold (
-                                    {formatRemainingHold(
-                                      lifecycle.remainingHoldMs
+                          return (
+                            <div
+                              key={request.id}
+                              id={`request-${request.id}`}
+                              className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm sm:p-6 transition ${
+                                isHighlighted
+                                  ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
+                                  : "border-[var(--border-soft)]"
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
+                                      {request.itemName}
+                                    </span>
+                                    {pastReason && (
+                                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                                        {pastReason}
+                                      </span>
                                     )}
-                                    )
+                                  </div>
+
+                                  <h3 className="mt-3 text-lg font-extrabold">
+                                    {request.requesterName}
+                                  </h3>
+
+                                  <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                    {request.requesterEmail}
                                   </p>
-                                  <p className="mt-1">
-                                    Other requests remain open as backups until
-                                    you confirm handover or 24 hours pass.
-                                  </p>
+                                </div>
+
+                                <span
+                                  className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
+                                    request.status
+                                  )}`}
+                                >
+                                  {request.status === "Accepted" &&
+                                  lifecycle?.canReverse
+                                    ? `Accepted (${formatRemainingHold(
+                                        lifecycle.remainingHoldMs
+                                      )})`
+                                    : request.status}
+                                </span>
+                              </div>
+
+                              {request.offerAmount && (
+                                <div className="mt-4 rounded-xl bg-amber-100 p-3.5 text-sm font-bold text-amber-900">
+                                  💬 {request.offerAmount}
                                 </div>
                               )}
 
-                            <div className="mt-5 flex flex-wrap gap-3">
-                              {request.status === "Pending" && (
-                                <>
-                                  <button
-                                    disabled={listingAlreadyAccepted}
-                                    onClick={() =>
-                                      void handleStatusChange(
-                                        request,
-                                        "Accepted"
-                                      )
-                                    }
-                                    className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    ✓ Accept Request
-                                  </button>
+                              <div className="mt-4 rounded-xl bg-[var(--bg-page-alt)] p-4">
+                                <p className="text-sm font-semibold">
+                                  {detailLabel}
+                                </p>
+                                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                  {request.duration || "Not specified"}
+                                </p>
 
-                                  <button
-                                    onClick={() =>
-                                      void handleStatusChange(
-                                        request,
-                                        "Rejected"
-                                      )
-                                    }
-                                    className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
-                                  >
-                                    ✕ Reject
-                                  </button>
-                                </>
-                              )}
+                                {request.message && (
+                                  <>
+                                    <p className="mt-4 text-sm font-semibold">
+                                      Message
+                                    </p>
+                                    <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
+                                      {request.message}
+                                    </p>
+                                  </>
+                                )}
+                              </div>
 
-                              {request.status === "Accepted" &&
+                              {!pastReason &&
+                                request.status === "Pending" &&
+                                listingAlreadyAccepted && (
+                                  <p className="mt-3 text-xs font-semibold text-amber-800">
+                                    ⏳ Held as backup — you currently accepted
+                                    another student. Reverse that acceptance to
+                                    accept this request instead.
+                                  </p>
+                                )}
+
+                              {!pastReason &&
+                                request.status === "Accepted" &&
                                 matchedListing &&
                                 lifecycle?.canReverse && (
+                                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                                    <p className="font-bold">
+                                      ⏳ 24-Hour Reservation Hold (
+                                      {formatRemainingHold(
+                                        lifecycle.remainingHoldMs
+                                      )}
+                                      )
+                                    </p>
+                                    <p className="mt-1">
+                                      Other requests remain open as backups until
+                                      you confirm handover or 24 hours pass.
+                                    </p>
+                                  </div>
+                                )}
+
+                              <div className="mt-5 flex flex-wrap gap-3">
+                                {!pastReason && request.status === "Pending" && (
                                   <>
                                     <button
-                                      type="button"
+                                      disabled={listingAlreadyAccepted}
                                       onClick={() =>
-                                        void handleConfirmSold(matchedListing)
+                                        void handleStatusChange(
+                                          request,
+                                          "Accepted"
+                                        )
                                       }
-                                      className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-700"
+                                      className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
-                                      ✓ Confirm Handover / Mark{" "}
-                                      {unavailableLabel}
+                                      ✓ Accept Request
                                     </button>
 
                                     <button
-                                      type="button"
                                       onClick={() =>
-                                        void handleReverseAcceptance(request)
+                                        void handleStatusChange(
+                                          request,
+                                          "Rejected"
+                                        )
                                       }
-                                      className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100"
+                                      className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
                                     >
-                                      ↩ Reverse Acceptance
+                                      ✕ Reject
                                     </button>
                                   </>
                                 )}
 
-                              <button
-                                type="button"
-                                onClick={() => toggleChat(request.id)}
-                                className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
-                              >
-                                {isChatOpen(request.id)
-                                  ? "Hide Chat"
-                                  : "💬 Open Chat"}
-                              </button>
-                            </div>
+                                {!pastReason &&
+                                  request.status === "Accepted" &&
+                                  matchedListing &&
+                                  lifecycle?.canReverse && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleConfirmSold(matchedListing)
+                                        }
+                                        className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-700"
+                                      >
+                                        ✓ Confirm Handover / Mark{" "}
+                                        {unavailableLabel}
+                                      </button>
 
-                            {isChatOpen(request.id) && (
-                              <RequestChatPanel
-                                requestId={request.id}
-                                currentUser={user}
-                              />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleReverseAcceptance(request)
+                                        }
+                                        className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100"
+                                      >
+                                        ↩ Reverse Acceptance
+                                      </button>
+                                    </>
+                                  )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => toggleChat(request.id)}
+                                  className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
+                                >
+                                  {isChatOpen(request.id)
+                                    ? "Hide Chat"
+                                    : "💬 Open Chat"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteRequest(request.id)
+                                  }
+                                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
+                                >
+                                  Delete Request
+                                </button>
+                              </div>
+
+                              {isChatOpen(request.id) && user && (
+                                <RequestChatPanel
+                                  requestId={request.id}
+                                  currentUser={user}
+                                />
+                              )}
+                            </div>
+                          );
+                        };
+
+                        return (
+                          <>
+                            <section>
+                              <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
+                                Active Requests ({activeReceivedRequests.length})
+                              </h2>
+                              {activeReceivedRequests.length === 0 ? (
+                                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-6 text-sm text-[var(--text-muted)]">
+                                  No active requests right now.
+                                </div>
+                              ) : (
+                                <div className="space-y-4">
+                                  {activeReceivedRequests.map((req) =>
+                                    renderReceivedCard(req, null)
+                                  )}
+                                </div>
+                              )}
+                            </section>
+
+                            {pastReceivedRequests.length > 0 && (
+                              <section>
+                                <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">
+                                  Past Requests &amp; Chats (
+                                  {pastReceivedRequests.length})
+                                </h2>
+                                <div className="space-y-4">
+                                  {pastReceivedRequests.map((req) =>
+                                    renderReceivedCard(
+                                      req,
+                                      getRequestPastReason(req)
+                                    )
+                                  )}
+                                </div>
+                              </section>
                             )}
-                          </div>
+                          </>
                         );
-                      })}
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1277,130 +1510,184 @@ function DashboardContent() {
                       </Link>
                     </div>
                   ) : (
-                    <div className="space-y-4">
-                      {myRequests.map((request) => {
-                        const matchedListing = listings.find(
-                          (l) => l.id === request.listingId
-                        );
-                        const detailLabel =
-                          matchedListing?.mode === "Sell"
-                            ? "Pickup / Note"
-                            : matchedListing?.mode === "Giveaway"
-                            ? "Pickup Time"
-                            : matchedListing?.mode === "Exchange"
-                            ? "Exchange"
-                            : "Duration";
+                    <div className="space-y-8">
+                      {(() => {
+                        const renderMyRequestCard = (
+                          request: ItemRequest,
+                          pastReason: string | null
+                        ) => {
+                          const matchedListing = listings.find(
+                            (l) => l.id === request.listingId
+                          );
+                          const detailLabel =
+                            matchedListing?.mode === "Sell"
+                              ? "Pickup / Note"
+                              : matchedListing?.mode === "Giveaway"
+                              ? "Pickup Time"
+                              : matchedListing?.mode === "Exchange"
+                              ? "Exchange"
+                              : "Duration";
+                          const isHighlighted = paramRequestId === request.id;
 
-                        const isHighlighted = paramRequestId === request.id;
-
-                        return (
-                        <div
-                          key={request.id}
-                          id={`request-${request.id}`}
-                          className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm transition ${
-                            isHighlighted
-                              ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
-                              : "border-[var(--border-soft)]"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <h3 className="text-lg font-extrabold">
-                                {request.itemName}
-                              </h3>
-                              <p className="mt-1 text-sm text-[var(--text-muted)]">
-                                Requested from{" "}
-                                {request.ownerName || "Listing owner"}
-                              </p>
-                            </div>
-
-                            <span
-                              className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
-                                request.status
-                              )}`}
+                          return (
+                            <div
+                              key={request.id}
+                              id={`request-${request.id}`}
+                              className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm transition ${
+                                isHighlighted
+                                  ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
+                                  : "border-[var(--border-soft)]"
+                              }`}
                             >
-                              {request.status}
-                            </span>
-                          </div>
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-lg font-extrabold">
+                                      {request.itemName}
+                                    </h3>
+                                    {pastReason && (
+                                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                                        {pastReason}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                    Requested from{" "}
+                                    {request.ownerName || "Listing owner"}
+                                  </p>
+                                </div>
 
-                          <div className="mt-4 flex flex-wrap gap-4 text-sm text-[var(--text-muted)]">
-                            <span>
-                              <strong>{detailLabel}:</strong>{" "}
-                              {request.duration || "Not specified"}
-                            </span>
-
-                            {request.offerAmount && (
-                              <span>
-                                <strong>Your Offer:</strong>{" "}
-                                {request.offerAmount}
-                              </span>
-                            )}
-                          </div>
-
-                          {request.status === "Accepted" && (
-                            <div className="mt-4 rounded-xl bg-green-50 border border-green-200 p-4 text-sm text-green-800">
-                              <p className="font-bold">
-                                🎉 Your request has been accepted!
-                              </p>
-                              <p className="mt-2">
-                                <strong>Owner Contact:</strong>{" "}
-                                {request.ownerContact ||
-                                  request.ownerEmail ||
-                                  "Use in-app chat below"}
-                              </p>
-                              {request.ownerEmail && (
-                                <a
-                                  href={`mailto:${request.ownerEmail}?subject=${encodeURIComponent(
-                                    `Pickup for ${request.itemName} on ShareShelf`
+                                <span
+                                  className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
+                                    request.status
                                   )}`}
-                                  className="mt-2 inline-block font-bold underline"
                                 >
-                                  Email {request.ownerName} ({request.ownerEmail}) →
-                                </a>
+                                  {request.status}
+                                </span>
+                              </div>
+
+                              <div className="mt-4 flex flex-wrap gap-4 text-sm text-[var(--text-muted)]">
+                                <span>
+                                  <strong>{detailLabel}:</strong>{" "}
+                                  {request.duration || "Not specified"}
+                                </span>
+
+                                {request.offerAmount && (
+                                  <span>
+                                    <strong>Your Offer:</strong>{" "}
+                                    {request.offerAmount}
+                                  </span>
+                                )}
+                              </div>
+
+                              {request.status === "Accepted" && (
+                                <div className="mt-4 rounded-xl bg-green-50 border border-green-200 p-4 text-sm text-green-800">
+                                  <p className="font-bold">
+                                    🎉 Your request has been accepted!
+                                  </p>
+                                  <p className="mt-2">
+                                    <strong>Owner Contact:</strong>{" "}
+                                    {request.ownerContact ||
+                                      request.ownerEmail ||
+                                      "Use in-app chat below"}
+                                  </p>
+                                  {request.ownerEmail && (
+                                    <a
+                                      href={`mailto:${request.ownerEmail}?subject=${encodeURIComponent(
+                                        `Pickup for ${request.itemName} on ShareShelf`
+                                      )}`}
+                                      className="mt-2 inline-block font-bold underline"
+                                    >
+                                      Email {request.ownerName} ({request.ownerEmail}) →
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+
+                              {request.status === "Rejected" && (
+                                <div className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
+                                  This request was declined.
+                                </div>
+                              )}
+
+                              {!pastReason && request.status === "Pending" && (
+                                <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">
+                                  ⏳ Waiting for the owner to respond.
+                                </div>
+                              )}
+
+                              <div className="mt-4 flex flex-wrap gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleChat(request.id)}
+                                  className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
+                                >
+                                  {isChatOpen(request.id)
+                                    ? "Hide Chat"
+                                    : "💬 Chat with Owner"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteRequest(request.id)
+                                  }
+                                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                                >
+                                  {request.status === "Pending" && !pastReason
+                                    ? "Cancel Request"
+                                    : "Delete Request"}
+                                </button>
+                              </div>
+
+                              {isChatOpen(request.id) && user && (
+                                <RequestChatPanel
+                                  requestId={request.id}
+                                  currentUser={user}
+                                />
                               )}
                             </div>
-                          )}
+                          );
+                        };
 
-                          {request.status === "Rejected" && (
-                            <div className="mt-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
-                              This request was declined.
-                            </div>
-                          )}
+                        return (
+                          <>
+                            <section>
+                              <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
+                                Active Requests ({activeMyRequests.length})
+                              </h2>
+                              {activeMyRequests.length === 0 ? (
+                                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-6 text-sm text-[var(--text-muted)]">
+                                  No active requests right now.
+                                </div>
+                              ) : (
+                                <div className="space-y-4">
+                                  {activeMyRequests.map((req) =>
+                                    renderMyRequestCard(req, null)
+                                  )}
+                                </div>
+                              )}
+                            </section>
 
-                          {request.status === "Pending" && (
-                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">
-                              <span>⏳ Waiting for the owner to respond.</span>
-                              <button
-                                type="button"
-                                onClick={() => void handleCancelRequest(request.id)}
-                                className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-50"
-                              >
-                                Cancel Request
-                              </button>
-                            </div>
-                          )}
-
-                          <div className="mt-4">
-                            <button
-                              type="button"
-                              onClick={() => toggleChat(request.id)}
-                              className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
-                            >
-                              {isChatOpen(request.id)
-                                ? "Hide Chat"
-                                : "💬 Chat with Owner"}
-                            </button>
-                          </div>
-
-                          {isChatOpen(request.id) && (
-                            <RequestChatPanel
-                              requestId={request.id}
-                              currentUser={user}
-                            />
-                          )}
-                        </div>
+                            {pastMyRequests.length > 0 && (
+                              <section>
+                                <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">
+                                  Past Requests &amp; Chats (
+                                  {pastMyRequests.length})
+                                </h2>
+                                <div className="space-y-4">
+                                  {pastMyRequests.map((req) =>
+                                    renderMyRequestCard(
+                                      req,
+                                      getRequestPastReason(req)
+                                    )
+                                  )}
+                                </div>
+                              </section>
+                            )}
+                          </>
                         );
-                      })}
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1428,15 +1715,17 @@ function DashboardContent() {
                     </Link>
                   </div>
 
-                  {myWantedRequests.length === 0 ? (
+                  {myWantedRequests.length === 0 &&
+                  deletedWantedPosterThreads.length === 0 &&
+                  helperWantedThreads.length === 0 ? (
                     <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-12 text-center shadow-sm">
                       <div className="text-5xl">🔎</div>
                       <h2 className="mt-4 text-xl font-extrabold">
-                        No wanted requests posted yet
+                        No wanted requests or chats yet
                       </h2>
                       <p className="mt-2 text-sm text-[var(--text-muted)]">
-                        If an item isn&apos;t listed, ask the campus community
-                        for it.
+                        Ask the campus community for an item you need, or chat on
+                        someone else&apos;s wanted post on the homepage.
                       </p>
                       <Link
                         href="/wanted"
@@ -1446,68 +1735,263 @@ function DashboardContent() {
                       </Link>
                     </div>
                   ) : (
-                    <div className="space-y-4">
-                      {myWantedRequests.map((request) => (
-                        <div
-                          key={request.id}
-                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <div className="flex flex-wrap gap-2">
-                                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
-                                  {request.category}
-                                </span>
-                                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                                  {request.type}
+                    <div className="space-y-8">
+                      {(() => {
+                        const renderWantedThreadCard = (
+                          thread: WantedThread,
+                          counterpartRole: "helper" | "poster",
+                          badgeLabel?: string
+                        ) => {
+                          const open = isWantedThreadOpen(
+                            thread.threadKey,
+                            thread.wantedId,
+                            thread.helperId,
+                            thread.wantedItemName
+                          );
+                          const counterpartName =
+                            counterpartRole === "helper"
+                              ? thread.helperName
+                              : thread.posterName;
+
+                          return (
+                            <div
+                              key={thread.threadKey}
+                              className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-page-alt)] p-4"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-sm font-extrabold text-[var(--text-main)]">
+                                      {counterpartRole === "helper"
+                                        ? `Response from ${counterpartName}`
+                                        : thread.wantedItemName}
+                                    </p>
+                                    {badgeLabel && (
+                                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                                        {badgeLabel}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                                    {counterpartRole === "poster"
+                                      ? `Posted by ${counterpartName} · `
+                                      : ""}
+                                    Latest: &ldquo;{thread.lastMessage.body}
+                                    &rdquo;
+                                  </p>
+                                </div>
+
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleWantedThread(thread.threadKey, open)
+                                    }
+                                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
+                                  >
+                                    {open ? "Hide Chat" : "💬 Open Chat"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDeleteWantedThread(thread)
+                                    }
+                                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                                  >
+                                    Delete Chat
+                                  </button>
+                                </div>
+                              </div>
+
+                              {open && user && (
+                                <WantedChatPanel
+                                  wantedId={thread.wantedId}
+                                  wantedItemName={thread.wantedItemName}
+                                  posterId={thread.posterId}
+                                  posterName={thread.posterName}
+                                  helperId={thread.helperId}
+                                  helperName={thread.helperName}
+                                  currentUser={user}
+                                  onCleared={() =>
+                                    void handleDeleteWantedThread(thread)
+                                  }
+                                />
+                              )}
+                            </div>
+                          );
+                        };
+
+                        const renderWantedPostCard = (
+                          request: WantedRequest
+                        ) => {
+                          const postThreads = allWantedThreads.filter(
+                            (t) =>
+                              t.wantedId === request.id &&
+                              t.posterId === user.id
+                          );
+
+                          return (
+                            <div
+                              key={request.id}
+                              className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <div className="flex flex-wrap gap-2">
+                                    <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
+                                      {request.category}
+                                    </span>
+                                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                                      {request.type}
+                                    </span>
+                                  </div>
+                                  <h3 className="mt-3 text-lg font-extrabold">
+                                    {request.itemName}
+                                  </h3>
+                                  <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                    {request.description}
+                                  </p>
+                                </div>
+
+                                <span
+                                  className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
+                                    request.status
+                                  )}`}
+                                >
+                                  {request.status}
                                 </span>
                               </div>
-                              <h3 className="mt-3 text-lg font-extrabold">
-                                {request.itemName}
-                              </h3>
-                              <p className="mt-1 text-sm text-[var(--text-muted)]">
-                                {request.description}
-                              </p>
+
+                              {postThreads.length > 0 && (
+                                <div className="mt-4 space-y-2.5">
+                                  {postThreads.map((t) =>
+                                    renderWantedThreadCard(t, "helper")
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-soft)] pt-4">
+                                <span className="text-xs text-[var(--text-muted)]">
+                                  {request.deadline
+                                    ? `Needed by ${request.deadline}`
+                                    : "No deadline set"}
+                                </span>
+
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleToggleWanted(request)
+                                    }
+                                    className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
+                                  >
+                                    {request.status === "Open"
+                                      ? "✓ Mark Fulfilled"
+                                      : "Reopen"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDeleteWanted(request.id)
+                                    }
+                                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
                             </div>
+                          );
+                        };
 
-                            <span
-                              className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
-                                request.status
-                              )}`}
-                            >
-                              {request.status}
-                            </span>
-                          </div>
+                        return (
+                          <>
+                            <section>
+                              <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
+                                Active Wanted Posts (
+                                {activeMyWantedRequests.length})
+                              </h2>
+                              {activeMyWantedRequests.length === 0 ? (
+                                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-6 text-sm text-[var(--text-muted)]">
+                                  No active wanted posts right now.
+                                </div>
+                              ) : (
+                                <div className="space-y-4">
+                                  {activeMyWantedRequests.map(
+                                    renderWantedPostCard
+                                  )}
+                                </div>
+                              )}
+                            </section>
 
-                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-soft)] pt-4">
-                            <span className="text-xs text-[var(--text-muted)]">
-                              {request.deadline
-                                ? `Needed by ${request.deadline}`
-                                : "No deadline set"}
-                            </span>
+                            {(pastMyWantedRequests.length > 0 ||
+                              deletedWantedPosterThreads.length > 0) && (
+                              <section>
+                                <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">
+                                  Past Wanted Posts &amp; Chats (
+                                  {pastMyWantedRequests.length +
+                                    deletedWantedPosterThreads.length}
+                                  )
+                                </h2>
+                                <div className="space-y-4">
+                                  {pastMyWantedRequests.map(
+                                    renderWantedPostCard
+                                  )}
+                                  {deletedWantedPosterThreads.map((t) =>
+                                    renderWantedThreadCard(
+                                      t,
+                                      "helper",
+                                      `${t.wantedItemName} · Post Deleted`
+                                    )
+                                  )}
+                                </div>
+                              </section>
+                            )}
 
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void handleToggleWanted(request)}
-                                className="rounded-lg border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
-                              >
-                                {request.status === "Open"
-                                  ? "✓ Mark Fulfilled"
-                                  : "Reopen"}
-                              </button>
+                            {(activeHelperWantedThreads.length > 0 ||
+                              pastHelperWantedThreads.length > 0) && (
+                              <section className="space-y-4 border-t border-[var(--border-soft)] pt-6">
+                                <h2 className="text-lg font-extrabold text-[var(--text-main)]">
+                                  Wanted Items I Offered to Help With
+                                </h2>
 
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteWanted(request.id)}
-                                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                                {activeHelperWantedThreads.length > 0 && (
+                                  <div className="space-y-2.5">
+                                    <p className="text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
+                                      Active Offers (
+                                      {activeHelperWantedThreads.length})
+                                    </p>
+                                    {activeHelperWantedThreads.map((t) =>
+                                      renderWantedThreadCard(t, "poster", "Open")
+                                    )}
+                                  </div>
+                                )}
+
+                                {pastHelperWantedThreads.length > 0 && (
+                                  <div className="space-y-2.5">
+                                    <p className="text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">
+                                      Past Offers &amp; Chats (
+                                      {pastHelperWantedThreads.length})
+                                    </p>
+                                    {pastHelperWantedThreads.map((t) => {
+                                      const parent = wantedRequests.find(
+                                        (w) => w.id === t.wantedId
+                                      );
+                                      return renderWantedThreadCard(
+                                        t,
+                                        "poster",
+                                        parent ? "Fulfilled" : "Post Deleted"
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </section>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

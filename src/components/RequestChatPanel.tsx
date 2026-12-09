@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  clearRequestMessages,
   fetchRequestMessages,
   sendRequestMessage,
 } from "@/lib/marketplace";
@@ -22,6 +23,7 @@ export default function RequestChatPanel({
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export default function RequestChatPanel({
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
+          event: "*",
           schema: "public",
           table: "request_messages",
           filter: `request_id=eq.${requestId}`,
@@ -100,11 +102,39 @@ export default function RequestChatPanel({
     }
   }
 
+  async function handleClearChat() {
+    setClearing(true);
+    setError("");
+    try {
+      await clearRequestMessages(requestId);
+      setMessages([]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete chat messages."
+      );
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return (
     <div className="mt-4 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-page-alt)] p-4">
-      <p className="text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
-        💬 In-App Messages
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
+          💬 In-App Messages
+        </p>
+
+        {messages.length > 0 && (
+          <button
+            type="button"
+            disabled={clearing}
+            onClick={() => void handleClearChat()}
+            className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+          >
+            {clearing ? "Clearing..." : "Clear Chat"}
+          </button>
+        )}
+      </div>
 
       <div className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1">
         {loading ? (

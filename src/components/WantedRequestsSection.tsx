@@ -9,6 +9,7 @@ import {
   setWantedRequestStatus,
 } from "@/lib/marketplace";
 import type { WantedRequest } from "@/lib/types";
+import WantedChatPanel from "@/components/WantedChatPanel";
 
 const WANTED_CATEGORIES = [
   "All",
@@ -34,6 +35,7 @@ export default function WantedRequestsSection() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [openChatWantedId, setOpenChatWantedId] = useState<string | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -255,23 +257,49 @@ export default function WantedRequestsSection() {
                       ✓ Mark as Fulfilled
                     </button>
                   ) : (
-                    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                      {request.requesterEmail && (
-                        <a
-                          href={`mailto:${request.requesterEmail}?subject=${encodeURIComponent(
-                            `Response to your ShareShelf request: ${request.itemName}`
-                          )}`}
-                          className="flex-1 rounded-xl bg-[var(--accent-highlight)] px-3 py-2.5 text-center text-xs font-bold text-white transition hover:opacity-90"
+                    <div className="mt-4 space-y-3">
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        {currentUser ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenChatWantedId((prev) =>
+                                prev === request.id ? null : request.id
+                              )
+                            }
+                            className="flex-1 rounded-xl bg-[var(--accent-highlight)] px-3 py-2.5 text-center text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
+                          >
+                            {openChatWantedId === request.id
+                              ? "Hide Chat"
+                              : "💬 I Have This — Chat"}
+                          </button>
+                        ) : (
+                          <Link
+                            href="/login"
+                            className="flex-1 rounded-xl bg-[var(--accent-highlight)] px-3 py-2.5 text-center text-xs font-bold text-white transition hover:opacity-90"
+                          >
+                            💬 I Have This — Chat
+                          </Link>
+                        )}
+                        <Link
+                          href={prefillHref}
+                          className="flex-1 rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-center text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                         >
-                          I Have This — Email
-                        </a>
+                          + List Item
+                        </Link>
+                      </div>
+
+                      {currentUser && openChatWantedId === request.id && (
+                        <WantedChatPanel
+                          wantedId={request.id}
+                          wantedItemName={request.itemName}
+                          posterId={request.requesterId}
+                          posterName={request.requesterName}
+                          helperId={currentUser.id}
+                          helperName={currentUser.name}
+                          currentUser={currentUser}
+                        />
                       )}
-                      <Link
-                        href={prefillHref}
-                        className="flex-1 rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2.5 text-center text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
-                      >
-                        + List Item
-                      </Link>
                     </div>
                   )}
                 </div>

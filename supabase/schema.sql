@@ -263,10 +263,11 @@ create policy "Owners can update request status"
   with check ((select auth.uid()) = owner_id);
 
 drop policy if exists "Requesters can cancel pending requests" on public.requests;
-create policy "Requesters can cancel pending requests"
+drop policy if exists "Participants can delete their requests" on public.requests;
+create policy "Participants can delete their requests"
   on public.requests for delete
   to authenticated
-  using ((select auth.uid()) = requester_id and status = 'Pending');
+  using ((select auth.uid()) = owner_id or (select auth.uid()) = requester_id);
 
 -- 7. In-App Request Messages table
 create table if not exists public.request_messages (
@@ -282,7 +283,7 @@ create index if not exists request_messages_request_id_idx on public.request_mes
 create index if not exists request_messages_sender_id_idx on public.request_messages (sender_id);
 
 alter table public.request_messages enable row level security;
-grant select, insert on public.request_messages to authenticated;
+grant select, insert, delete on public.request_messages to authenticated;
 
 drop policy if exists "Request participants can view messages" on public.request_messages;
 create policy "Request participants can view messages"
@@ -303,6 +304,18 @@ create policy "Request participants can send messages"
   with check (
     (select auth.uid()) = sender_id
     and exists (
+      select 1 from public.requests r
+      where r.id = request_id
+        and ((select auth.uid()) = r.owner_id or (select auth.uid()) = r.requester_id)
+    )
+  );
+
+drop policy if exists "Request participants can delete messages" on public.request_messages;
+create policy "Request participants can delete messages"
+  on public.request_messages for delete
+  to authenticated
+  using (
+    exists (
       select 1 from public.requests r
       where r.id = request_id
         and ((select auth.uid()) = r.owner_id or (select auth.uid()) = r.requester_id)
@@ -355,6 +368,50 @@ create policy "Requesters can delete own wanted requests"
   on public.wanted_requests for delete
   to authenticated
   using ((select auth.uid()) = requester_id);
+
+-- 8b. Wanted Request In-App Messages table (private 1-on-1 chat per responder)
+create table if not exists public.wanted_messages (
+  id uuid primary key default gen_random_uuid(),
+  wanted_id uuid references public.wanted_requests(id) on delete set null,
+  wanted_item_name text not null,
+  poster_id uuid not null references auth.users(id) on delete cascade,
+  poster_name text not null,
+  helper_id uuid not null references auth.users(id) on delete cascade,
+  helper_name text not null,
+  sender_id uuid not null references auth.users(id) on delete cascade,
+  sender_name text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists wanted_messages_wanted_id_idx on public.wanted_messages (wanted_id, created_at asc);
+create index if not exists wanted_messages_poster_id_idx on public.wanted_messages (poster_id, created_at asc);
+create index if not exists wanted_messages_helper_id_idx on public.wanted_messages (helper_id, created_at asc);
+
+alter table public.wanted_messages enable row level security;
+grant select, insert, delete on public.wanted_messages to authenticated;
+
+drop policy if exists "Wanted chat participants can view messages" on public.wanted_messages;
+create policy "Wanted chat participants can view messages"
+  on public.wanted_messages for select
+  to authenticated
+  using ((select auth.uid()) = poster_id or (select auth.uid()) = helper_id);
+
+drop policy if exists "Wanted chat participants can send messages" on public.wanted_messages;
+create policy "Wanted chat participants can send messages"
+  on public.wanted_messages for insert
+  to authenticated
+  with check (
+    (select auth.uid()) = sender_id
+    and poster_id <> helper_id
+    and ((select auth.uid()) = poster_id or (select auth.uid()) = helper_id)
+  );
+
+drop policy if exists "Wanted chat participants can delete messages" on public.wanted_messages;
+create policy "Wanted chat participants can delete messages"
+  on public.wanted_messages for delete
+  to authenticated
+  using ((select auth.uid()) = poster_id or (select auth.uid()) = helper_id);
 
 -- 9. Storage bucket for listing images
 insert into storage.buckets (id, name, public)
@@ -427,6 +484,13 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'wanted_requests'
   ) then
     alter publication supabase_realtime add table public.wanted_requests;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'wanted_messages'
+  ) then
+    alter publication supabase_realtime add table public.wanted_messages;
   end if;
 
   if not exists (

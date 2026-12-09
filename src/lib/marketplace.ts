@@ -4,6 +4,7 @@ import type {
   Listing,
   ListingBid,
   RequestMessage,
+  WantedMessage,
   WantedRequest,
 } from "@/lib/types";
 
@@ -79,6 +80,20 @@ type WantedRow = {
   description: string;
   deadline: string;
   status: "Open" | "Fulfilled";
+  created_at: string;
+};
+
+type WantedMessageRow = {
+  id: string;
+  wanted_id: string | null;
+  wanted_item_name: string;
+  poster_id: string;
+  poster_name: string;
+  helper_id: string;
+  helper_name: string;
+  sender_id: string;
+  sender_name: string;
+  body: string;
   created_at: string;
 };
 
@@ -160,6 +175,22 @@ function mapWanted(row: WantedRow): WantedRequest {
     description: row.description,
     deadline: row.deadline,
     status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+function mapWantedMessage(row: WantedMessageRow): WantedMessage {
+  return {
+    id: row.id,
+    wantedId: row.wanted_id,
+    wantedItemName: row.wanted_item_name,
+    posterId: row.poster_id,
+    posterName: row.poster_name,
+    helperId: row.helper_id,
+    helperName: row.helper_name,
+    senderId: row.sender_id,
+    senderName: row.sender_name,
+    body: row.body,
     createdAt: row.created_at,
   };
 }
@@ -663,6 +694,20 @@ export async function cancelItemRequest(requestId: string) {
   if (error) throw new Error(error.message);
 }
 
+export async function deleteItemRequest(requestId: string) {
+  return cancelItemRequest(requestId);
+}
+
+export async function clearRequestMessages(requestId: string) {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("request_messages")
+    .delete()
+    .eq("request_id", requestId);
+
+  if (error) throw new Error(error.message);
+}
+
 export async function fetchRequestMessages(
   requestId: string
 ): Promise<RequestMessage[]> {
@@ -776,5 +821,115 @@ export async function removeWantedRequest(id: string) {
     .delete()
     .eq("id", id);
 
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchWantedMessagesForUser(): Promise<WantedMessage[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("wanted_messages")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return (data as WantedMessageRow[]).map(mapWantedMessage);
+}
+
+export async function fetchIncomingWantedMessagesForUser(
+  userId: string
+): Promise<WantedMessage[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("wanted_messages")
+    .select("*")
+    .neq("sender_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  if (error) throw new Error(error.message);
+  return (data as WantedMessageRow[]).map(mapWantedMessage);
+}
+
+export async function fetchWantedThreadMessages(params: {
+  wantedId: string | null;
+  posterId: string;
+  helperId: string;
+  wantedItemName: string;
+}): Promise<WantedMessage[]> {
+  const supabase = createClient();
+  let query = supabase
+    .from("wanted_messages")
+    .select("*")
+    .eq("poster_id", params.posterId)
+    .eq("helper_id", params.helperId)
+    .order("created_at", { ascending: true });
+
+  if (params.wantedId) {
+    query = query.eq("wanted_id", params.wantedId);
+  } else {
+    query = query
+      .is("wanted_id", null)
+      .eq("wanted_item_name", params.wantedItemName);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data as WantedMessageRow[]).map(mapWantedMessage);
+}
+
+export async function sendWantedMessage(input: {
+  wantedId: string | null;
+  wantedItemName: string;
+  posterId: string;
+  posterName: string;
+  helperId: string;
+  helperName: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+}): Promise<WantedMessage> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("wanted_messages")
+    .insert({
+      wanted_id: input.wantedId,
+      wanted_item_name: input.wantedItemName,
+      poster_id: input.posterId,
+      poster_name: input.posterName,
+      helper_id: input.helperId,
+      helper_name: input.helperName,
+      sender_id: input.senderId,
+      sender_name: input.senderName,
+      body: input.body,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapWantedMessage(data as WantedMessageRow);
+}
+
+export async function clearWantedThreadMessages(params: {
+  wantedId: string | null;
+  posterId: string;
+  helperId: string;
+  wantedItemName: string;
+}) {
+  const supabase = createClient();
+  let query = supabase
+    .from("wanted_messages")
+    .delete()
+    .eq("poster_id", params.posterId)
+    .eq("helper_id", params.helperId);
+
+  if (params.wantedId) {
+    query = query.eq("wanted_id", params.wantedId);
+  } else {
+    query = query
+      .is("wanted_id", null)
+      .eq("wanted_item_name", params.wantedItemName);
+  }
+
+  const { error } = await query;
   if (error) throw new Error(error.message);
 }
