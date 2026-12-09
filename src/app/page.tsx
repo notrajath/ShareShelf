@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
-import { fetchListings } from "@/lib/marketplace";
-import type { Listing } from "@/lib/types";
+import {
+  fetchAllBids,
+  fetchListings,
+  getUnavailableLabel,
+} from "@/lib/marketplace";
+import type { Listing, ListingBid } from "@/lib/types";
+import AuctionBiddingPanel from "@/components/AuctionBiddingPanel";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import WantedRequestsSection from "@/components/WantedRequestsSection";
 
@@ -24,6 +29,7 @@ const categories = [
 export default function Home() {
   const { user: currentUser } = useAuthUser();
   const [listings, setListings] = useState<Listing[]>([]);
+  const [bids, setBids] = useState<ListingBid[]>([]);
   const [loadingListings, setLoadingListings] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
@@ -36,9 +42,13 @@ export default function Home() {
 
     async function load() {
       try {
-        const data = await fetchListings();
+        const [data, bidRows] = await Promise.all([
+          fetchListings(),
+          fetchAllBids(),
+        ]);
         if (active) {
           setListings(data);
+          setBids(bidRows);
           setLoadError("");
         }
       } catch (err) {
@@ -57,10 +67,17 @@ export default function Home() {
     void load();
 
     const channel = supabase
-      .channel("public:listings")
+      .channel("public:listings-and-bids")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "listings" },
+        () => {
+          void load();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bids" },
         () => {
           void load();
         }
@@ -96,6 +113,10 @@ export default function Home() {
     return `/request?listingId=${encodeURIComponent(item.id)}&item=${encodeURIComponent(
       item.name
     )}`;
+  }
+
+  function getBidsForItem(listingId: string) {
+    return bids.filter((bid) => bid.listingId === listingId);
   }
 
   return (
@@ -346,6 +367,9 @@ export default function Home() {
             {filteredItems.map((item) => {
               const isOwner = getIsOwner(item);
               const isUnavailable = item.status === "Unavailable";
+              const itemBids = getBidsForItem(item.id);
+              const topBid = itemBids[0];
+              const unavailableText = getUnavailableLabel(item.mode);
 
               return (
                 <article
@@ -370,13 +394,13 @@ export default function Home() {
 
                     {isUnavailable && (
                       <span className="absolute top-3 left-3 rounded-full bg-[var(--accent-primary)] px-3 py-1 text-[11px] font-bold text-white shadow">
-                        Unavailable
+                        {unavailableText}
                       </span>
                     )}
 
                     {!isUnavailable && item.bidding && (
                       <span className="absolute top-3 left-3 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-900 shadow-sm">
-                        💬 Offers Open
+                        {topBid ? `🔨 Top Bid: ₹${topBid.amount}` : "🔨 Auction Open"}
                       </span>
                     )}
                   </button>
@@ -405,9 +429,16 @@ export default function Home() {
                     </p>
 
                     <div className="border-t border-[var(--border-soft)] mt-auto pt-4 flex justify-between items-center gap-2">
-                      <span className="font-black text-[var(--text-main)]">
-                        {item.price}
-                      </span>
+                      <div>
+                        <span className="font-black text-[var(--text-main)]">
+                          {topBid ? `₹${topBid.amount}` : item.price}
+                        </span>
+                        {topBid && (
+                          <p className="text-[10px] font-semibold text-[var(--text-muted)]">
+                            {itemBids.length} {itemBids.length === 1 ? "bid" : "bids"}
+                          </p>
+                        )}
+                      </div>
 
                       <div className="flex items-center gap-2">
                         <button
@@ -427,14 +458,18 @@ export default function Home() {
                           </Link>
                         ) : isUnavailable ? (
                           <span className="bg-[var(--bg-soft)] text-[var(--text-muted)] px-3 py-2 rounded-lg text-xs font-bold">
-                            Borrowed
+                            {unavailableText}
                           </span>
                         ) : (
                           <Link
                             href={getRequestHref(item)}
                             className="bg-[var(--accent-primary)] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition"
                           >
-                            {item.bidding ? "Offer / Request" : "Request"}
+                            {item.bidding
+                              ? "Bid / Request"
+                              : item.mode === "Sell"
+                              ? "Buy"
+                              : "Request"}
                           </Link>
                         )}
                       </div>
@@ -603,10 +638,10 @@ export default function Home() {
           onClick={() => setSelectedItem(null)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[var(--bg-soft)] relative flex h-56 items-center justify-center overflow-hidden">
+            <div className="bg-[var(--bg-soft)] relative flex h-52 items-center justify-center overflow-hidden">
               {selectedItem.imageUrl ? (
                 <img
                   src={selectedItem.imageUrl}
@@ -640,7 +675,7 @@ export default function Home() {
                 </span>
                 {selectedItem.status === "Unavailable" && (
                   <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">
-                    Currently Unavailable
+                    {getUnavailableLabel(selectedItem.mode)}
                   </span>
                 )}
               </div>
@@ -657,17 +692,25 @@ export default function Home() {
                 {selectedItem.description || "No description provided."}
               </p>
 
-              {selectedItem.bidding && selectedItem.status !== "Unavailable" && (
-                <div className="mt-4 rounded-xl bg-[var(--bg-warm-tint)] p-3 text-xs font-bold text-[var(--text-main)]">
-                  💬 Offers / bidding enabled — you can propose your own price
-                  or exchange offer when requesting.
+              {selectedItem.bidding && (
+                <div className="mt-5">
+                  <AuctionBiddingPanel
+                    listing={selectedItem}
+                    currentUser={currentUser}
+                    bids={getBidsForItem(selectedItem.id)}
+                    onBidPlaced={(bid) =>
+                      setBids((prev) =>
+                        [bid, ...prev].sort((a, b) => b.amount - a.amount)
+                      )
+                    }
+                  />
                 </div>
               )}
 
               <div className="mt-6 flex items-center justify-between border-t border-[var(--border-soft)] pt-5">
                 <div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Listing Price
+                    Base Price
                   </p>
                   <p className="text-xl font-black text-[var(--text-main)]">
                     {selectedItem.price}
@@ -683,16 +726,16 @@ export default function Home() {
                   </Link>
                 ) : selectedItem.status === "Unavailable" ? (
                   <span className="rounded-xl bg-[var(--bg-soft)] px-5 py-3 text-sm font-bold text-[var(--text-muted)]">
-                    Currently Borrowed
+                    {getUnavailableLabel(selectedItem.mode)}
                   </span>
                 ) : (
                   <Link
                     href={getRequestHref(selectedItem)}
                     className="rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
                   >
-                    {selectedItem.bidding
-                      ? "Make Offer / Request"
-                      : "Request Item"}
+                    {selectedItem.mode === "Sell"
+                      ? "Send Purchase Request"
+                      : "Send Request"}
                   </Link>
                 )}
               </div>

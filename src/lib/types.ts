@@ -49,6 +49,16 @@ export type RequestMessage = {
   createdAt: string;
 };
 
+export type ListingBid = {
+  id: string;
+  listingId: string;
+  bidderId: string;
+  bidderName: string;
+  bidderEmail: string;
+  amount: number;
+  createdAt: string;
+};
+
 export type WantedRequest = {
   id: string;
   requesterId: string;

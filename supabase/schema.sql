@@ -113,7 +113,86 @@ create policy "Owners can delete own listings"
   to authenticated
   using ((select auth.uid()) = owner_id);
 
--- 5. Item Requests table
+-- 5. Auction Bids table (created before requests policy so cross-table RLS validates cleanly)
+create table if not exists public.bids (
+  id uuid primary key default gen_random_uuid(),
+  listing_id uuid not null references public.listings(id) on delete cascade,
+  bidder_id uuid not null references auth.users(id) on delete cascade,
+  bidder_name text not null,
+  bidder_email text not null,
+  amount numeric not null check (amount > 0),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists bids_listing_id_amount_idx on public.bids (listing_id, amount desc);
+create index if not exists bids_bidder_id_idx on public.bids (bidder_id);
+
+alter table public.bids enable row level security;
+grant select on public.bids to anon, authenticated;
+grant insert on public.bids to authenticated;
+
+drop policy if exists "Bids are viewable by everyone" on public.bids;
+create policy "Bids are viewable by everyone"
+  on public.bids for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Authenticated users can place bids" on public.bids;
+create policy "Authenticated users can place bids"
+  on public.bids for insert
+  to authenticated
+  with check ((select auth.uid()) = bidder_id);
+
+create or replace function private.validate_bid()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  target_listing record;
+  current_max numeric;
+begin
+  select id, owner_id, bidding, status
+  into target_listing
+  from public.listings
+  where id = new.listing_id;
+
+  if not found then
+    raise exception 'Listing not found';
+  end if;
+
+  if not target_listing.bidding then
+    raise exception 'Bidding is not enabled for this listing';
+  end if;
+
+  if target_listing.status <> 'Available' then
+    raise exception 'This listing is no longer available for bidding';
+  end if;
+
+  if target_listing.owner_id = new.bidder_id then
+    raise exception 'Owners cannot bid on their own listing';
+  end if;
+
+  select coalesce(max(amount), 0)
+  into current_max
+  from public.bids
+  where listing_id = new.listing_id;
+
+  if current_max > 0 and new.amount <= current_max then
+    raise exception 'Bid must be higher than the current highest bid (%)', current_max;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_bid_validate on public.bids;
+create trigger on_bid_validate
+  before insert on public.bids
+  for each row execute function private.validate_bid();
+
+-- 6. Item Requests table
 create table if not exists public.requests (
   id uuid primary key default gen_random_uuid(),
   listing_id uuid references public.listings(id) on delete set null,
@@ -149,7 +228,22 @@ drop policy if exists "Users can create requests for others listings" on public.
 create policy "Users can create requests for others listings"
   on public.requests for insert
   to authenticated
-  with check ((select auth.uid()) = requester_id and requester_id <> owner_id);
+  with check (
+    requester_id <> owner_id
+    and (
+      ((select auth.uid()) = requester_id and status = 'Pending')
+      or (
+        (select auth.uid()) = owner_id
+        and status = 'Accepted'
+        and listing_id is not null
+        and exists (
+          select 1 from public.bids b
+          where b.listing_id = listing_id
+            and b.bidder_id = requester_id
+        )
+      )
+    )
+  );
 
 drop policy if exists "Owners can update request status" on public.requests;
 create policy "Owners can update request status"
@@ -164,7 +258,7 @@ create policy "Requesters can cancel pending requests"
   to authenticated
   using ((select auth.uid()) = requester_id and status = 'Pending');
 
--- 6. In-App Request Messages table
+-- 7. In-App Request Messages table
 create table if not exists public.request_messages (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.requests(id) on delete cascade,
@@ -205,7 +299,7 @@ create policy "Request participants can send messages"
     )
   );
 
--- 7. Wanted / Looking For Requests table
+-- 8. Wanted / Looking For Requests table
 create table if not exists public.wanted_requests (
   id uuid primary key default gen_random_uuid(),
   requester_id uuid not null references auth.users(id) on delete cascade,
@@ -252,7 +346,7 @@ create policy "Requesters can delete own wanted requests"
   to authenticated
   using ((select auth.uid()) = requester_id);
 
--- 8. Storage bucket for listing images
+-- 9. Storage bucket for listing images
 insert into storage.buckets (id, name, public)
 values ('listing-images', 'listing-images', true)
 on conflict (id) do update set public = true;
@@ -294,7 +388,7 @@ create policy "Users can delete own listing images"
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
--- 9. Enable Realtime updates for live dashboard & messaging
+-- 10. Enable Realtime updates for live dashboard, bidding & messaging
 do $$
 begin
   if not exists (
@@ -323,5 +417,12 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'wanted_requests'
   ) then
     alter publication supabase_realtime add table public.wanted_requests;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'bids'
+  ) then
+    alter publication supabase_realtime add table public.bids;
   end if;
 end $$;

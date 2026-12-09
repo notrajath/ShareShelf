@@ -6,17 +6,26 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
 import {
+  acceptItemRequest,
+  acceptWinningBid,
   cancelItemRequest,
+  fetchAllBids,
   fetchListings,
   fetchUserRequests,
   fetchWantedRequests,
+  getUnavailableLabel,
+  rejectItemRequest,
   removeListing,
   removeWantedRequest,
   setWantedRequestStatus,
-  updateItemRequestStatus,
   updateListing,
 } from "@/lib/marketplace";
-import type { ItemRequest, Listing, WantedRequest } from "@/lib/types";
+import type {
+  ItemRequest,
+  Listing,
+  ListingBid,
+  WantedRequest,
+} from "@/lib/types";
 import RequestChatPanel from "@/components/RequestChatPanel";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 
@@ -47,10 +56,12 @@ export default function Dashboard() {
   const { user, loading: authLoading } = useAuthUser();
 
   const [listings, setListings] = useState<Listing[]>([]);
+  const [bids, setBids] = useState<ListingBid[]>([]);
   const [requests, setRequests] = useState<ItemRequest[]>([]);
   const [wantedRequests, setWantedRequests] = useState<WantedRequest[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [actionError, setActionError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
   const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
   const [openChatIds, setOpenChatIds] = useState<Record<string, boolean>>({});
 
@@ -75,13 +86,15 @@ export default function Dashboard() {
 
     async function loadAll() {
       try {
-        const [allListings, myReqs, allWanted] = await Promise.all([
+        const [allListings, allBids, myReqs, allWanted] = await Promise.all([
           fetchListings(),
+          fetchAllBids(),
           fetchUserRequests(),
           fetchWantedRequests(),
         ]);
         if (!active) return;
         setListings(allListings);
+        setBids(allBids);
         setRequests(myReqs);
         setWantedRequests(allWanted);
       } catch (err) {
@@ -104,6 +117,11 @@ export default function Dashboard() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "listings" },
+        () => void loadAll()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bids" },
         () => void loadAll()
       )
       .on(
@@ -196,24 +214,86 @@ export default function Dashboard() {
     status: "Accepted" | "Rejected"
   ) {
     setActionError("");
+    setActionNotice("");
     try {
-      const matchedListing = listings.find((l) => l.id === request.listingId);
-      const ownerContact =
-        status === "Accepted"
-          ? matchedListing?.contact || user?.email || ""
-          : undefined;
+      if (status === "Accepted") {
+        const matchedListing = listings.find((l) => l.id === request.listingId);
+        const ownerContact = matchedListing?.contact || user?.email || "";
+        await acceptItemRequest(request, ownerContact);
 
-      await updateItemRequestStatus(request.id, status, ownerContact);
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.id === request.id
-            ? { ...r, status, ownerContact: ownerContact ?? r.ownerContact }
-            : r
-        )
-      );
+        setRequests((prev) =>
+          prev.map((r) => {
+            if (r.id === request.id) {
+              return { ...r, status: "Accepted", ownerContact };
+            }
+            if (
+              request.listingId &&
+              r.listingId === request.listingId &&
+              r.status === "Pending"
+            ) {
+              return { ...r, status: "Rejected" };
+            }
+            return r;
+          })
+        );
+
+        if (request.listingId) {
+          setListings((prev) =>
+            prev.map((l) =>
+              l.id === request.listingId ? { ...l, status: "Unavailable" } : l
+            )
+          );
+        }
+        setActionNotice(
+          `Accepted ${request.requesterName}'s request. The listing was marked ${getUnavailableLabel(
+            matchedListing?.mode || "Borrow"
+          ).toLowerCase()} and other pending requests were closed.`
+        );
+      } else {
+        await rejectItemRequest(request.id);
+        setRequests((prev) =>
+          prev.map((r) =>
+            r.id === request.id ? { ...r, status: "Rejected" } : r
+          )
+        );
+      }
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to update request."
+      );
+    }
+  }
+
+  async function handleAcceptTopBid(item: Listing, topBid: ListingBid) {
+    setActionError("");
+    setActionNotice("");
+    try {
+      const ownerContact = item.contact || user?.email || "";
+      const createdRequest = await acceptWinningBid(
+        item,
+        topBid,
+        ownerContact
+      );
+
+      setRequests((prev) => [
+        createdRequest,
+        ...prev.map((r) =>
+          r.listingId === item.id && r.status === "Pending"
+            ? { ...r, status: "Rejected" as const }
+            : r
+        ),
+      ]);
+      setListings((prev) =>
+        prev.map((l) =>
+          l.id === item.id ? { ...l, status: "Unavailable" } : l
+        )
+      );
+      setActionNotice(
+        `Accepted winning bid of ₹${topBid.amount} from ${topBid.bidderName}! You can now chat in Requests Received.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to accept winning bid."
       );
     }
   }
@@ -483,6 +563,12 @@ export default function Dashboard() {
             </div>
           )}
 
+          {actionNotice && (
+            <div className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-semibold text-green-800">
+              {actionNotice}
+            </div>
+          )}
+
           {loadingData ? (
             <div className="h-64 rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-card)] animate-pulse" />
           ) : (
@@ -669,6 +755,15 @@ export default function Dashboard() {
                     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {myListings.map((item) => {
                         const isAvailable = item.status === "Available";
+                        const itemBids = bids.filter(
+                          (b) => b.listingId === item.id
+                        );
+                        const topBid = itemBids[0];
+                        const hasAccepted = requests.some(
+                          (r) =>
+                            r.listingId === item.id && r.status === "Accepted"
+                        );
+
                         return (
                           <div
                             key={item.id}
@@ -702,11 +797,32 @@ export default function Dashboard() {
 
                               <p className="mt-1 text-sm font-bold text-[var(--text-accent)]">
                                 {item.price || "Available"}
-                                {item.bidding && " · Offers Open"}
+                                {item.bidding && " · Auction Open"}
                               </p>
 
+                              {item.bidding && topBid && (
+                                <div className="mt-2 rounded-xl bg-[var(--bg-warm-tint)] p-2.5 text-xs text-[var(--text-main)]">
+                                  <p className="font-bold">
+                                    🏆 Top Bid: ₹{topBid.amount} by{" "}
+                                    {topBid.bidderName} ({itemBids.length}{" "}
+                                    {itemBids.length === 1 ? "bid" : "bids"})
+                                  </p>
+                                  {isAvailable && !hasAccepted && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleAcceptTopBid(item, topBid)
+                                      }
+                                      className="mt-2 w-full rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-green-700"
+                                    >
+                                      ✓ Accept Winning Bid (₹{topBid.amount})
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
                               {item.contact && (
-                                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                                <p className="mt-2 text-xs text-[var(--text-muted)]">
                                   Contact: {item.contact}
                                 </p>
                               )}
@@ -721,7 +837,9 @@ export default function Dashboard() {
                                       : "bg-[var(--bg-soft)] text-[var(--text-main)] hover:opacity-80"
                                   }`}
                                 >
-                                  {isAvailable ? "● Available" : "○ Unavailable"}
+                                  {isAvailable
+                                    ? "● Available"
+                                    : `○ ${getUnavailableLabel(item.mode)}`}
                                 </button>
 
                                 <div className="flex gap-2">
@@ -777,103 +895,141 @@ export default function Dashboard() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {receivedRequests.map((request) => (
-                        <div
-                          key={request.id}
-                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
-                                {request.itemName}
+                      {receivedRequests.map((request) => {
+                        const matchedListing = listings.find(
+                          (l) => l.id === request.listingId
+                        );
+                        const listingAlreadyAccepted = Boolean(
+                          request.listingId &&
+                            requests.some(
+                              (r) =>
+                                r.listingId === request.listingId &&
+                                r.status === "Accepted" &&
+                                r.id !== request.id
+                            )
+                        );
+                        const detailLabel =
+                          matchedListing?.mode === "Sell"
+                            ? "Pickup / payment note"
+                            : matchedListing?.mode === "Giveaway"
+                            ? "Preferred pickup time"
+                            : matchedListing?.mode === "Exchange"
+                            ? "Exchange item offered"
+                            : "Requested duration";
+
+                        return (
+                          <div
+                            key={request.id}
+                            className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-bold text-[var(--text-main)]">
+                                  {request.itemName}
+                                </span>
+
+                                <h3 className="mt-3 text-lg font-extrabold">
+                                  {request.requesterName}
+                                </h3>
+
+                                <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                  {request.requesterEmail}
+                                </p>
+                              </div>
+
+                              <span
+                                className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
+                                  request.status
+                                )}`}
+                              >
+                                {request.status}
                               </span>
+                            </div>
 
-                              <h3 className="mt-3 text-lg font-extrabold">
-                                {request.requesterName}
-                              </h3>
+                            {request.offerAmount && (
+                              <div className="mt-4 rounded-xl bg-amber-100 p-3.5 text-sm font-bold text-amber-900">
+                                💬 {request.offerAmount}
+                              </div>
+                            )}
 
-                              <p className="mt-1 text-sm text-[var(--text-muted)]">
-                                {request.requesterEmail}
+                            <div className="mt-4 rounded-xl bg-[var(--bg-page-alt)] p-4">
+                              <p className="text-sm font-semibold">
+                                {detailLabel}
                               </p>
+                              <p className="mt-1 text-sm text-[var(--text-muted)]">
+                                {request.duration || "Not specified"}
+                              </p>
+
+                              {request.message && (
+                                <>
+                                  <p className="mt-4 text-sm font-semibold">
+                                    Message
+                                  </p>
+                                  <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
+                                    {request.message}
+                                  </p>
+                                </>
+                              )}
                             </div>
 
-                            <span
-                              className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusStyle(
-                                request.status
-                              )}`}
-                            >
-                              {request.status}
-                            </span>
-                          </div>
+                            {request.status === "Pending" &&
+                              listingAlreadyAccepted && (
+                                <p className="mt-3 text-xs font-semibold text-amber-800">
+                                  Another request for this item has already been
+                                  accepted.
+                                </p>
+                              )}
 
-                          {request.offerAmount && (
-                            <div className="mt-4 rounded-xl bg-amber-100 p-3.5 text-sm font-bold text-amber-900">
-                              💬 Proposed Offer: {request.offerAmount}
+                            <div className="mt-5 flex flex-wrap gap-3">
+                              {request.status === "Pending" && (
+                                <>
+                                  <button
+                                    disabled={listingAlreadyAccepted}
+                                    onClick={() =>
+                                      void handleStatusChange(
+                                        request,
+                                        "Accepted"
+                                      )
+                                    }
+                                    className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    ✓ Accept Request
+                                  </button>
+
+                                  <button
+                                    onClick={() =>
+                                      void handleStatusChange(
+                                        request,
+                                        "Rejected"
+                                      )
+                                    }
+                                    className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
+                                  >
+                                    ✕ Reject
+                                  </button>
+                                </>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => toggleChat(request.id)}
+                                className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
+                              >
+                                {openChatIds[request.id]
+                                  ? "Hide Chat"
+                                  : "💬 Open Chat"}
+                              </button>
                             </div>
-                          )}
 
-                          <div className="mt-4 rounded-xl bg-[var(--bg-page-alt)] p-4">
-                            <p className="text-sm font-semibold">
-                              Requested duration
-                            </p>
-                            <p className="mt-1 text-sm text-[var(--text-muted)]">
-                              {request.duration || "Not specified"}
-                            </p>
-
-                            {request.message && (
-                              <>
-                                <p className="mt-4 text-sm font-semibold">
-                                  Message
-                                </p>
-                                <p className="mt-1 text-sm leading-6 text-[var(--text-muted)]">
-                                  {request.message}
-                                </p>
-                              </>
+                            {openChatIds[request.id] && (
+                              <RequestChatPanel
+                                requestId={request.id}
+                                currentUser={user}
+                              />
                             )}
                           </div>
-
-                          <div className="mt-5 flex flex-wrap gap-3">
-                            {request.status === "Pending" && (
-                              <>
-                                <button
-                                  onClick={() =>
-                                    void handleStatusChange(request, "Accepted")
-                                  }
-                                  className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-green-700"
-                                >
-                                  ✓ Accept Request
-                                </button>
-
-                                <button
-                                  onClick={() =>
-                                    void handleStatusChange(request, "Rejected")
-                                  }
-                                  className="rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
-                                >
-                                  ✕ Reject
-                                </button>
-                              </>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => toggleChat(request.id)}
-                              className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
-                            >
-                              {openChatIds[request.id]
-                                ? "Hide Chat"
-                                : "💬 Open Chat"}
-                            </button>
-                          </div>
-
-                          {openChatIds[request.id] && (
-                            <RequestChatPanel
-                              requestId={request.id}
-                              currentUser={user}
-                            />
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -910,7 +1066,20 @@ export default function Dashboard() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {myRequests.map((request) => (
+                      {myRequests.map((request) => {
+                        const matchedListing = listings.find(
+                          (l) => l.id === request.listingId
+                        );
+                        const detailLabel =
+                          matchedListing?.mode === "Sell"
+                            ? "Pickup / Note"
+                            : matchedListing?.mode === "Giveaway"
+                            ? "Pickup Time"
+                            : matchedListing?.mode === "Exchange"
+                            ? "Exchange"
+                            : "Duration";
+
+                        return (
                         <div
                           key={request.id}
                           className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
@@ -937,7 +1106,7 @@ export default function Dashboard() {
 
                           <div className="mt-4 flex flex-wrap gap-4 text-sm text-[var(--text-muted)]">
                             <span>
-                              <strong>Duration:</strong>{" "}
+                              <strong>{detailLabel}:</strong>{" "}
                               {request.duration || "Not specified"}
                             </span>
 
@@ -1011,7 +1180,8 @@ export default function Dashboard() {
                             />
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

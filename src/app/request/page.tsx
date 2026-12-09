@@ -3,10 +3,51 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 import { useAuthUser } from "@/lib/useAuthUser";
-import { createItemRequest, fetchListingById } from "@/lib/marketplace";
-import type { Listing } from "@/lib/types";
+import {
+  createItemRequest,
+  fetchActiveRequestForListing,
+  fetchBidsForListing,
+  fetchListingById,
+  getUnavailableLabel,
+} from "@/lib/marketplace";
+import type { ItemRequest, Listing, ListingBid } from "@/lib/types";
+import AuctionBiddingPanel from "@/components/AuctionBiddingPanel";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
+
+function getModeFieldConfig(mode: string) {
+  switch (mode) {
+    case "Sell":
+      return {
+        label: "Preferred pickup / payment note",
+        placeholder: "e.g. Today evening at library, UPI or cash",
+        required: false,
+        defaultValue: "One-time purchase",
+      };
+    case "Giveaway":
+      return {
+        label: "When can you pick it up?",
+        placeholder: "e.g. Today after 5 PM near main gate",
+        required: false,
+        defaultValue: "Flexible pickup",
+      };
+    case "Exchange":
+      return {
+        label: "What item are you offering in exchange?",
+        placeholder: "e.g. Engineering Physics textbook (clean condition)",
+        required: true,
+        defaultValue: "",
+      };
+    default:
+      return {
+        label: "How long do you need it?",
+        placeholder: "e.g. 3 days, one week, until Friday",
+        required: true,
+        defaultValue: "",
+      };
+  }
+}
 
 function RequestPageContent() {
   const searchParams = useSearchParams();
@@ -16,8 +57,12 @@ function RequestPageContent() {
   const itemParam = searchParams.get("item");
 
   const [listing, setListing] = useState<Listing | null>(null);
+  const [bids, setBids] = useState<ListingBid[]>([]);
+  const [existingRequest, setExistingRequest] = useState<ItemRequest | null>(
+    null
+  );
   const [loadingListing, setLoadingListing] = useState(Boolean(listingIdParam));
-  const [duration, setDuration] = useState("");
+  const [durationOrNote, setDurationOrNote] = useState("");
   const [offerAmount, setOfferAmount] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -26,12 +71,18 @@ function RequestPageContent() {
 
   useEffect(() => {
     if (!listingIdParam) return;
+    const supabase = createClient();
     let active = true;
 
     async function load() {
       try {
-        const fetched = await fetchListingById(listingIdParam!);
-        if (active) setListing(fetched);
+        const [fetched, fetchedBids] = await Promise.all([
+          fetchListingById(listingIdParam!),
+          fetchBidsForListing(listingIdParam!),
+        ]);
+        if (!active) return;
+        setListing(fetched);
+        setBids(fetchedBids);
       } catch (err) {
         if (active) {
           setError(
@@ -44,15 +95,57 @@ function RequestPageContent() {
     }
 
     void load();
+
+    const channel = supabase
+      .channel(`request-bids:${listingIdParam}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "bids",
+          filter: `listing_id=eq.${listingIdParam}`,
+        },
+        async () => {
+          const updatedBids = await fetchBidsForListing(listingIdParam!);
+          if (active) setBids(updatedBids);
+        }
+      )
+      .subscribe();
+
     return () => {
       active = false;
+      void supabase.removeChannel(channel);
     };
   }, [listingIdParam]);
 
+  useEffect(() => {
+    if (!listingIdParam || !user) return;
+    let active = true;
+
+    async function checkExisting() {
+      try {
+        const found = await fetchActiveRequestForListing(
+          listingIdParam!,
+          user!.id
+        );
+        if (active) setExistingRequest(found);
+      } catch {
+        // Ignore non-critical check errors
+      }
+    }
+
+    void checkExisting();
+    return () => {
+      active = false;
+    };
+  }, [listingIdParam, user]);
+
   const itemName = listing?.name || itemParam || "Selected item";
-  const supportsOffers = Boolean(listing?.bidding);
+  const supportsBidding = Boolean(listing?.bidding);
   const isUnavailable = listing?.status === "Unavailable";
   const isOwnListing = Boolean(user && listing && listing.ownerId === user.id);
+  const modeField = getModeFieldConfig(listing?.mode || "Borrow");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,12 +167,29 @@ function RequestPageContent() {
     }
 
     if (isUnavailable) {
-      setError("This item is currently marked unavailable by the owner.");
+      setError(
+        `This item is already marked ${getUnavailableLabel(
+          listing.mode
+        ).toLowerCase()} by the owner.`
+      );
       return;
     }
 
-    if (!duration.trim() || !message.trim()) {
-      setError("Please enter both duration and a message to the owner.");
+    if (existingRequest) {
+      setError(
+        `You already have a ${existingRequest.status} request for this item.`
+      );
+      return;
+    }
+
+    const finalDuration = durationOrNote.trim() || modeField.defaultValue;
+    if (modeField.required && !finalDuration) {
+      setError(`Please fill in: ${modeField.label}`);
+      return;
+    }
+
+    if (!message.trim()) {
+      setError("Please enter a message to the owner.");
       return;
     }
 
@@ -94,7 +204,7 @@ function RequestPageContent() {
         requesterId: user.id,
         requesterName: user.name,
         requesterEmail: user.email,
-        duration: duration.trim(),
+        duration: finalDuration,
         offerAmount: offerAmount.trim() || undefined,
         message: message.trim(),
       });
@@ -163,19 +273,24 @@ function RequestPageContent() {
           </p>
 
           <h1 className="text-3xl font-black mt-3 text-[var(--text-main)]">
-            {supportsOffers ? "Request or Make an Offer" : "Request an Item"}
+            {listing?.mode === "Sell"
+              ? "Buy or Make a Bid"
+              : supportsBidding
+              ? "Request or Place a Bid"
+              : "Request an Item"}
           </h1>
 
           <div className="bg-[var(--bg-soft-accent)] rounded-2xl p-5 mt-6">
             <p className="text-sm font-bold text-[var(--text-accent)]">
-              ITEM YOU&apos;RE REQUESTING
+              {listing ? `${listing.mode.toUpperCase()} LISTING` : "ITEM DETAILS"}
             </p>
             <h2 className="text-xl font-black text-[var(--text-main)] mt-2">
               {loadingListing ? "Loading item..." : itemName}
             </h2>
             {listing ? (
               <p className="text-sm text-[var(--text-muted)] mt-1">
-                Listed by <strong>{listing.ownerName}</strong> ({listing.mode} · {listing.price})
+                Listed by <strong>{listing.ownerName}</strong> ({listing.mode} ·{" "}
+                {listing.price})
               </p>
             ) : !loadingListing ? (
               <p className="text-xs text-red-700 mt-1">
@@ -191,7 +306,8 @@ function RequestPageContent() {
               </div>
             ) : (
               <div className="mt-5 bg-[var(--bg-warm-tint)] rounded-xl p-4 text-sm text-[var(--text-main)]">
-                You&apos;re not logged in. Please log in to submit a request.
+                You&apos;re not logged in. Please log in to submit a request or
+                place a bid.
                 <Link
                   href="/login"
                   className="block font-bold underline mt-2"
@@ -203,7 +319,8 @@ function RequestPageContent() {
 
           {isOwnListing && (
             <div className="mt-5 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
-              This is your own listing. You can manage incoming requests from your{" "}
+              This is your own listing. You can manage incoming requests and bids
+              from your{" "}
               <Link href="/dashboard" className="font-bold underline">
                 Dashboard
               </Link>
@@ -211,56 +328,80 @@ function RequestPageContent() {
             </div>
           )}
 
-          {isUnavailable && (
+          {isUnavailable && listing && (
             <div className="mt-5 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 font-semibold">
-              This item is currently marked unavailable by its owner.
+              This item is currently marked{" "}
+              {getUnavailableLabel(listing.mode).toLowerCase()} by its owner.
+            </div>
+          )}
+
+          {listing && supportsBidding && (
+            <div className="mt-6">
+              <AuctionBiddingPanel
+                listing={listing}
+                currentUser={user}
+                bids={bids}
+                onBidPlaced={(bid) =>
+                  setBids((prev) =>
+                    [bid, ...prev].sort((a, b) => b.amount - a.amount)
+                  )
+                }
+              />
+            </div>
+          )}
+
+          {existingRequest && (
+            <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              You already sent a <strong>{existingRequest.status}</strong>{" "}
+              request for this item.{" "}
+              <Link href="/dashboard" className="font-bold underline">
+                View or chat in Dashboard →
+              </Link>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             <div>
               <label className="block font-bold mb-2">
-                How long do you need it?
+                {modeField.label}
+                {modeField.required ? " *" : " (optional)"}
               </label>
 
               <input
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-                required
-                placeholder="e.g. 3 days, one week, until Friday"
+                value={durationOrNote}
+                onChange={(e) => setDurationOrNote(e.target.value)}
+                required={modeField.required}
+                placeholder={modeField.placeholder}
                 className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
               />
             </div>
 
-            {supportsOffers && (
-              <div className="rounded-2xl bg-[var(--bg-warm-tint)] border border-[var(--border-soft)] p-4">
-                <label className="block font-bold text-[var(--text-main)] mb-2">
-                  💬 Propose an Offer / Bid (optional)
+            {supportsBidding && (
+              <div>
+                <label className="block font-bold mb-2">
+                  Custom Offer Note (optional)
                 </label>
 
                 <input
                   value={offerAmount}
                   onChange={(e) => setOfferAmount(e.target.value)}
-                  placeholder="e.g. ₹40 total, or Exchange for Physics textbook"
+                  placeholder="e.g. Can pay ₹150 + pick up today, or exchange note"
                   className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
                 />
-                <p className="mt-2 text-xs text-[var(--text-muted)]">
-                  The owner enabled offers on this item—suggest a price or swap!
-                </p>
               </div>
             )}
 
             <div>
               <label className="block font-bold mb-2">
-                Message to the owner
+                Message to the owner *
               </label>
 
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 required
-                rows={5}
-                placeholder="Tell the owner why you need this item or when you can collect it..."
+                rows={4}
+                placeholder="Tell the owner when you can collect it or any questions..."
                 className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)] resize-none"
               />
             </div>
@@ -273,13 +414,22 @@ function RequestPageContent() {
 
             <button
               type="submit"
-              disabled={!user || !listing || isOwnListing || isUnavailable || submitting}
+              disabled={
+                !user ||
+                !listing ||
+                isOwnListing ||
+                isUnavailable ||
+                Boolean(existingRequest) ||
+                submitting
+              }
               className="w-full bg-[var(--accent-secondary)] text-white py-4 rounded-xl font-black hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting
                 ? "Sending..."
-                : supportsOffers
-                ? "Send Request / Offer"
+                : listing?.mode === "Sell"
+                ? "Send Purchase Request"
+                : listing?.mode === "Giveaway"
+                ? "Request Giveaway"
                 : "Send Request"}
             </button>
           </form>

@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/client";
 import type {
   ItemRequest,
   Listing,
+  ListingBid,
   RequestMessage,
   WantedRequest,
 } from "@/lib/types";
@@ -39,6 +40,16 @@ type RequestRow = {
   offer_amount: string | null;
   message: string;
   status: "Pending" | "Accepted" | "Rejected";
+  created_at: string;
+};
+
+type BidRow = {
+  id: string;
+  listing_id: string;
+  bidder_id: string;
+  bidder_name: string;
+  bidder_email: string;
+  amount: number | string;
   created_at: string;
 };
 
@@ -105,6 +116,18 @@ function mapRequest(row: RequestRow): ItemRequest {
   };
 }
 
+function mapBid(row: BidRow): ListingBid {
+  return {
+    id: row.id,
+    listingId: row.listing_id,
+    bidderId: row.bidder_id,
+    bidderName: row.bidder_name,
+    bidderEmail: row.bidder_email,
+    amount: Number(row.amount),
+    createdAt: row.created_at,
+  };
+}
+
 function mapMessage(row: MessageRow): RequestMessage {
   return {
     id: row.id,
@@ -130,6 +153,26 @@ function mapWanted(row: WantedRow): WantedRequest {
     status: row.status,
     createdAt: row.created_at,
   };
+}
+
+export function parseBasePrice(priceText: string): number {
+  const match = priceText.replace(/,/g, "").match(/\d+(\.\d+)?/);
+  return match ? Number(match[0]) : 0;
+}
+
+export function getUnavailableLabel(mode: string): string {
+  switch (mode) {
+    case "Sell":
+      return "Sold";
+    case "Giveaway":
+      return "Claimed";
+    case "Exchange":
+      return "Exchanged";
+    case "Rent":
+      return "Rented";
+    default:
+      return "Borrowed";
+  }
 }
 
 export async function fetchListings(): Promise<Listing[]> {
@@ -223,6 +266,57 @@ export async function removeListing(id: string) {
   if (error) throw new Error(error.message);
 }
 
+export async function fetchAllBids(): Promise<ListingBid[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("bids")
+    .select("*")
+    .order("amount", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return (data as BidRow[]).map(mapBid);
+}
+
+export async function fetchBidsForListing(
+  listingId: string
+): Promise<ListingBid[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("bids")
+    .select("*")
+    .eq("listing_id", listingId)
+    .order("amount", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return (data as BidRow[]).map(mapBid);
+}
+
+export async function placeBid(input: {
+  listingId: string;
+  bidderId: string;
+  bidderName: string;
+  bidderEmail: string;
+  amount: number;
+}): Promise<ListingBid> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("bids")
+    .insert({
+      listing_id: input.listingId,
+      bidder_id: input.bidderId,
+      bidder_name: input.bidderName,
+      bidder_email: input.bidderEmail,
+      amount: input.amount,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapBid(data as BidRow);
+}
+
 export async function fetchUserRequests(): Promise<ItemRequest[]> {
   const supabase = createClient();
   const { data, error } = await supabase
@@ -232,6 +326,25 @@ export async function fetchUserRequests(): Promise<ItemRequest[]> {
 
   if (error) throw new Error(error.message);
   return (data as RequestRow[]).map(mapRequest);
+}
+
+export async function fetchActiveRequestForListing(
+  listingId: string,
+  requesterId: string
+): Promise<ItemRequest | null> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("requests")
+    .select("*")
+    .eq("listing_id", listingId)
+    .eq("requester_id", requesterId)
+    .in("status", ["Pending", "Accepted"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? mapRequest(data as RequestRow) : null;
 }
 
 export async function createItemRequest(input: {
@@ -271,25 +384,126 @@ export async function createItemRequest(input: {
   return mapRequest(data as RequestRow);
 }
 
-export async function updateItemRequestStatus(
-  requestId: string,
-  status: "Accepted" | "Rejected",
-  ownerContact?: string
+export async function acceptItemRequest(
+  request: ItemRequest,
+  ownerContact: string
 ) {
   const supabase = createClient();
-  const payload: { status: "Accepted" | "Rejected"; owner_contact?: string } = {
-    status,
-  };
-  if (status === "Accepted" && ownerContact) {
-    payload.owner_contact = ownerContact;
+
+  if (request.listingId) {
+    const { data: alreadyAccepted, error: checkError } = await supabase
+      .from("requests")
+      .select("id")
+      .eq("listing_id", request.listingId)
+      .eq("status", "Accepted")
+      .neq("id", request.id)
+      .limit(1);
+
+    if (checkError) throw new Error(checkError.message);
+    if (alreadyAccepted && alreadyAccepted.length > 0) {
+      throw new Error(
+        "You already accepted another request for this item."
+      );
+    }
   }
 
+  const { error: acceptError } = await supabase
+    .from("requests")
+    .update({
+      status: "Accepted",
+      owner_contact: ownerContact,
+    })
+    .eq("id", request.id);
+
+  if (acceptError) throw new Error(acceptError.message);
+
+  if (request.listingId) {
+    // Auto-decline other pending requests and mark listing Unavailable
+    await supabase
+      .from("requests")
+      .update({ status: "Rejected" })
+      .eq("listing_id", request.listingId)
+      .eq("status", "Pending")
+      .neq("id", request.id);
+
+    await supabase
+      .from("listings")
+      .update({ status: "Unavailable" })
+      .eq("id", request.listingId);
+  }
+}
+
+export async function rejectItemRequest(requestId: string) {
+  const supabase = createClient();
   const { error } = await supabase
     .from("requests")
-    .update(payload)
+    .update({ status: "Rejected" })
     .eq("id", requestId);
 
   if (error) throw new Error(error.message);
+}
+
+export async function acceptWinningBid(
+  listing: Listing,
+  winningBid: ListingBid,
+  ownerContact: string
+): Promise<ItemRequest> {
+  const supabase = createClient();
+
+  const { data: alreadyAccepted, error: checkError } = await supabase
+    .from("requests")
+    .select("id")
+    .eq("listing_id", listing.id)
+    .eq("status", "Accepted")
+    .limit(1);
+
+  if (checkError) throw new Error(checkError.message);
+  if (alreadyAccepted && alreadyAccepted.length > 0) {
+    throw new Error("This listing already has an accepted request.");
+  }
+
+  const durationLabel =
+    listing.mode === "Sell"
+      ? "One-time purchase (Winning Bid)"
+      : listing.mode === "Giveaway"
+      ? "Pickup (Winning Bid)"
+      : "Winning Auction Bid";
+
+  const { data, error } = await supabase
+    .from("requests")
+    .insert({
+      listing_id: listing.id,
+      item_name: listing.name,
+      owner_id: listing.ownerId,
+      owner_name: listing.ownerName,
+      owner_email: listing.ownerEmail,
+      owner_contact: ownerContact,
+      requester_id: winningBid.bidderId,
+      requester_name: winningBid.bidderName,
+      requester_email: winningBid.bidderEmail,
+      duration: durationLabel,
+      offer_amount: `Winning Bid: ₹${winningBid.amount}`,
+      message: `Your bid of ₹${winningBid.amount} was accepted by ${listing.ownerName}.`,
+      status: "Accepted",
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  // Close competing pending requests and mark listing Unavailable
+  await supabase
+    .from("requests")
+    .update({ status: "Rejected" })
+    .eq("listing_id", listing.id)
+    .eq("status", "Pending");
+
+  await supabase
+    .from("listings")
+    .update({ status: "Unavailable" })
+    .eq("id", listing.id);
+
+  return mapRequest(data as RequestRow);
 }
 
 export async function cancelItemRequest(requestId: string) {

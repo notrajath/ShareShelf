@@ -335,11 +335,11 @@ function ListItemFormContent() {
 
                     <div>
                       <p className="font-bold text-[var(--text-main)]">
-                        Enable offers / bidding
+                        Enable live auction bidding
                       </p>
 
                       <p className="text-sm text-[var(--text-muted)] mt-1">
-                        Let interested students make an offer.
+                        Let interested students compete by raising the bid (+₹5, +₹10, +₹20).
                       </p>
                     </div>
                   </label>
