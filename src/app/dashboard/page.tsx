@@ -9,14 +9,19 @@ import {
   acceptItemRequest,
   acceptWinningBid,
   cancelItemRequest,
+  confirmListingSold,
   fetchAllBids,
   fetchListings,
   fetchUserRequests,
   fetchWantedRequests,
+  formatRemainingHold,
+  getListingLifecycle,
   getUnavailableLabel,
   rejectItemRequest,
   removeListing,
   removeWantedRequest,
+  reopenListing,
+  reverseAcceptedRequest,
   setWantedRequestStatus,
   updateListing,
 } from "@/lib/marketplace";
@@ -219,35 +224,32 @@ export default function Dashboard() {
       if (status === "Accepted") {
         const matchedListing = listings.find((l) => l.id === request.listingId);
         const ownerContact = matchedListing?.contact || user?.email || "";
-        await acceptItemRequest(request, ownerContact);
+        const reservedAt = await acceptItemRequest(request, ownerContact);
 
         setRequests((prev) =>
-          prev.map((r) => {
-            if (r.id === request.id) {
-              return { ...r, status: "Accepted", ownerContact };
-            }
-            if (
-              request.listingId &&
-              r.listingId === request.listingId &&
-              r.status === "Pending"
-            ) {
-              return { ...r, status: "Rejected" };
-            }
-            return r;
-          })
+          prev.map((r) =>
+            r.id === request.id
+              ? {
+                  ...r,
+                  status: "Accepted",
+                  ownerContact,
+                  acceptedAt: reservedAt,
+                }
+              : r
+          )
         );
 
         if (request.listingId) {
           setListings((prev) =>
             prev.map((l) =>
-              l.id === request.listingId ? { ...l, status: "Unavailable" } : l
+              l.id === request.listingId
+                ? { ...l, status: "Reserved", reservedAt, soldAt: null }
+                : l
             )
           );
         }
         setActionNotice(
-          `Accepted ${request.requesterName}'s request. The listing was marked ${getUnavailableLabel(
-            matchedListing?.mode || "Borrow"
-          ).toLowerCase()} and other pending requests were closed.`
+          `Accepted ${request.requesterName}'s request! Item is on a 24-hour hold (backup requests stay open so you can reverse anytime within 24h).`
         );
       } else {
         await rejectItemRequest(request.id);
@@ -264,32 +266,91 @@ export default function Dashboard() {
     }
   }
 
+  async function handleReverseAcceptance(request: ItemRequest) {
+    setActionError("");
+    setActionNotice("");
+    try {
+      await reverseAcceptedRequest(request);
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === request.id
+            ? {
+                ...r,
+                status: "Pending",
+                ownerContact: null,
+                acceptedAt: null,
+              }
+            : r
+        )
+      );
+      if (request.listingId) {
+        setListings((prev) =>
+          prev.map((l) =>
+            l.id === request.listingId
+              ? { ...l, status: "Available", reservedAt: null, soldAt: null }
+              : l
+          )
+        );
+      }
+      setActionNotice(
+        `Reversed acceptance for ${request.requesterName}. The listing is Available again and you can now accept any other request.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to reverse acceptance."
+      );
+    }
+  }
+
+  async function handleConfirmSold(listing: Listing) {
+    setActionError("");
+    setActionNotice("");
+    try {
+      const soldAt = await confirmListingSold(listing.id);
+      setListings((prev) =>
+        prev.map((l) =>
+          l.id === listing.id ? { ...l, status: "Unavailable", soldAt } : l
+        )
+      );
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.listingId === listing.id && r.status === "Pending"
+            ? { ...r, status: "Rejected" }
+            : r
+        )
+      );
+      const label = getUnavailableLabel(listing.mode);
+      setActionNotice(
+        `"${listing.name}" is now confirmed ${label}. It will stay visible on the homepage for a few minutes and then hide automatically.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to confirm handover."
+      );
+    }
+  }
+
   async function handleAcceptTopBid(item: Listing, topBid: ListingBid) {
     setActionError("");
     setActionNotice("");
     try {
       const ownerContact = item.contact || user?.email || "";
-      const createdRequest = await acceptWinningBid(
+      const { request: createdRequest, reservedAt } = await acceptWinningBid(
         item,
         topBid,
         ownerContact
       );
 
-      setRequests((prev) => [
-        createdRequest,
-        ...prev.map((r) =>
-          r.listingId === item.id && r.status === "Pending"
-            ? { ...r, status: "Rejected" as const }
-            : r
-        ),
-      ]);
+      setRequests((prev) => [createdRequest, ...prev]);
       setListings((prev) =>
         prev.map((l) =>
-          l.id === item.id ? { ...l, status: "Unavailable" } : l
+          l.id === item.id
+            ? { ...l, status: "Reserved", reservedAt, soldAt: null }
+            : l
         )
       );
       setActionNotice(
-        `Accepted winning bid of ₹${topBid.amount} from ${topBid.bidderName}! You can now chat in Requests Received.`
+        `Accepted winning bid of ₹${topBid.amount} from ${topBid.bidderName}! Item is on a 24h hold—confirm handover when completed, or reverse anytime within 24h.`
       );
     } catch (err) {
       setActionError(
@@ -311,14 +372,27 @@ export default function Dashboard() {
   }
 
   async function handleToggleAvailability(item: Listing) {
-    const nextStatus =
-      item.status === "Available" ? "Unavailable" : "Available";
+    const lifecycle = getListingLifecycle(item);
     setActionError("");
+    setActionNotice("");
     try {
-      await updateListing(item.id, { status: nextStatus });
-      setListings((prev) =>
-        prev.map((l) => (l.id === item.id ? { ...l, status: nextStatus } : l))
-      );
+      if (lifecycle.effectiveStatus === "Available") {
+        const soldAt = await confirmListingSold(item.id);
+        setListings((prev) =>
+          prev.map((l) =>
+            l.id === item.id ? { ...l, status: "Unavailable", soldAt } : l
+          )
+        );
+      } else {
+        await reopenListing(item.id);
+        setListings((prev) =>
+          prev.map((l) =>
+            l.id === item.id
+              ? { ...l, status: "Available", reservedAt: null, soldAt: null }
+              : l
+          )
+        );
+      }
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to update availability."
@@ -754,7 +828,11 @@ export default function Dashboard() {
                   ) : (
                     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {myListings.map((item) => {
-                        const isAvailable = item.status === "Available";
+                        const lifecycle = getListingLifecycle(item);
+                        const isAvailable =
+                          lifecycle.effectiveStatus === "Available";
+                        const isReserved =
+                          lifecycle.effectiveStatus === "Reserved";
                         const itemBids = bids.filter(
                           (b) => b.listingId === item.id
                         );
@@ -763,6 +841,7 @@ export default function Dashboard() {
                           (r) =>
                             r.listingId === item.id && r.status === "Accepted"
                         );
+                        const unavailableText = getUnavailableLabel(item.mode);
 
                         return (
                           <div
@@ -821,6 +900,21 @@ export default function Dashboard() {
                                 </div>
                               )}
 
+                              {isReserved && (
+                                <div className="mt-2 rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900">
+                                  <p className="font-bold">
+                                    ⏳ 24h Hold ({formatRemainingHold(lifecycle.remainingHoldMs)})
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleConfirmSold(item)}
+                                    className="mt-2 w-full rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-green-700"
+                                  >
+                                    ✓ Confirm Handover / Mark {unavailableText}
+                                  </button>
+                                </div>
+                              )}
+
                               {item.contact && (
                                 <p className="mt-2 text-xs text-[var(--text-muted)]">
                                   Contact: {item.contact}
@@ -834,12 +928,16 @@ export default function Dashboard() {
                                   className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                                     isAvailable
                                       ? "bg-green-100 text-green-700 hover:bg-green-200"
+                                      : isReserved
+                                      ? "bg-amber-100 text-amber-900 hover:bg-amber-200"
                                       : "bg-[var(--bg-soft)] text-[var(--text-main)] hover:opacity-80"
                                   }`}
                                 >
                                   {isAvailable
                                     ? "● Available"
-                                    : `○ ${getUnavailableLabel(item.mode)}`}
+                                    : isReserved
+                                    ? "⏳ Reserved"
+                                    : `○ ${unavailableText}`}
                                 </button>
 
                                 <div className="flex gap-2">
@@ -899,6 +997,9 @@ export default function Dashboard() {
                         const matchedListing = listings.find(
                           (l) => l.id === request.listingId
                         );
+                        const lifecycle = matchedListing
+                          ? getListingLifecycle(matchedListing)
+                          : null;
                         const listingAlreadyAccepted = Boolean(
                           request.listingId &&
                             requests.some(
@@ -916,6 +1017,9 @@ export default function Dashboard() {
                             : matchedListing?.mode === "Exchange"
                             ? "Exchange item offered"
                             : "Requested duration";
+                        const unavailableLabel = getUnavailableLabel(
+                          matchedListing?.mode || "Borrow"
+                        );
 
                         return (
                           <div
@@ -942,7 +1046,12 @@ export default function Dashboard() {
                                   request.status
                                 )}`}
                               >
-                                {request.status}
+                                {request.status === "Accepted" &&
+                                lifecycle?.canReverse
+                                  ? `Accepted (${formatRemainingHold(
+                                      lifecycle.remainingHoldMs
+                                    )})`
+                                  : request.status}
                               </span>
                             </div>
 
@@ -975,9 +1084,28 @@ export default function Dashboard() {
                             {request.status === "Pending" &&
                               listingAlreadyAccepted && (
                                 <p className="mt-3 text-xs font-semibold text-amber-800">
-                                  Another request for this item has already been
-                                  accepted.
+                                  ⏳ Held as backup — you currently accepted
+                                  another student. Reverse that acceptance to
+                                  accept this request instead.
                                 </p>
+                              )}
+
+                            {request.status === "Accepted" &&
+                              matchedListing &&
+                              lifecycle?.canReverse && (
+                                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                                  <p className="font-bold">
+                                    ⏳ 24-Hour Reservation Hold (
+                                    {formatRemainingHold(
+                                      lifecycle.remainingHoldMs
+                                    )}
+                                    )
+                                  </p>
+                                  <p className="mt-1">
+                                    Other requests remain open as backups until
+                                    you confirm handover or 24 hours pass.
+                                  </p>
+                                </div>
                               )}
 
                             <div className="mt-5 flex flex-wrap gap-3">
@@ -1009,6 +1137,33 @@ export default function Dashboard() {
                                   </button>
                                 </>
                               )}
+
+                              {request.status === "Accepted" &&
+                                matchedListing &&
+                                lifecycle?.canReverse && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleConfirmSold(matchedListing)
+                                      }
+                                      className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-green-700"
+                                    >
+                                      ✓ Confirm Handover / Mark{" "}
+                                      {unavailableLabel}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleReverseAcceptance(request)
+                                      }
+                                      className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-100"
+                                    >
+                                      ↩ Reverse Acceptance
+                                    </button>
+                                  </>
+                                )}
 
                               <button
                                 type="button"

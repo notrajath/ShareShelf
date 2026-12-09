@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { parseBasePrice, placeBid } from "@/lib/marketplace";
+import {
+  getListingLifecycle,
+  parseBasePrice,
+  placeBid,
+} from "@/lib/marketplace";
 import type { AuthUser, Listing, ListingBid } from "@/lib/types";
 
 type AuctionBiddingPanelProps = {
@@ -31,7 +35,9 @@ export default function AuctionBiddingPanel({
   const [successNotice, setSuccessNotice] = useState("");
 
   const isOwnListing = Boolean(currentUser && listing.ownerId === currentUser.id);
-  const isUnavailable = listing.status === "Unavailable";
+  const lifecycle = getListingLifecycle(listing);
+  const isReserved = lifecycle.effectiveStatus === "Reserved";
+  const isUnavailable = lifecycle.effectiveStatus === "Unavailable";
   const isAlreadyHighest = Boolean(
     currentUser && highestBid && highestBid.bidderId === currentUser.id
   );
@@ -115,7 +121,14 @@ export default function AuctionBiddingPanel({
         </span>
       </div>
 
-      {!isOwnListing && !isUnavailable && (
+      {!isOwnListing && isReserved && (
+        <div className="mt-3 rounded-xl bg-[var(--bg-card)] p-3 text-xs font-semibold text-amber-800">
+          ⏳ Bidding is paused while this item is on a 24-hour hold for an
+          accepted bidder.
+        </div>
+      )}
+
+      {!isOwnListing && !isUnavailable && !isReserved && (
         <>
           {!currentUser ? (
             <div className="mt-3 rounded-xl bg-[var(--bg-card)] p-3 text-xs text-[var(--text-main)]">

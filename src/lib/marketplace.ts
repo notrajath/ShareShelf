@@ -7,6 +7,9 @@ import type {
   WantedRequest,
 } from "@/lib/types";
 
+export const RESERVATION_HOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const SOLD_HOMEPAGE_GRACE_MS = 10 * 60 * 1000; // 10 minutes on homepage after finalized
+
 type ListingRow = {
   id: string;
   owner_id: string;
@@ -21,7 +24,9 @@ type ListingRow = {
   contact: string;
   image_url: string | null;
   bidding: boolean;
-  status: "Available" | "Unavailable";
+  status: "Available" | "Reserved" | "Unavailable";
+  reserved_at: string | null;
+  sold_at: string | null;
   created_at: string;
 };
 
@@ -40,6 +45,7 @@ type RequestRow = {
   offer_amount: string | null;
   message: string;
   status: "Pending" | "Accepted" | "Rejected";
+  accepted_at: string | null;
   created_at: string;
 };
 
@@ -92,6 +98,8 @@ function mapListing(row: ListingRow): Listing {
     imageUrl: row.image_url,
     bidding: row.bidding,
     status: row.status,
+    reservedAt: row.reserved_at,
+    soldAt: row.sold_at,
     createdAt: row.created_at,
   };
 }
@@ -112,6 +120,7 @@ function mapRequest(row: RequestRow): ItemRequest {
     offerAmount: row.offer_amount,
     message: row.message,
     status: row.status,
+    acceptedAt: row.accepted_at,
     createdAt: row.created_at,
   };
 }
@@ -175,6 +184,65 @@ export function getUnavailableLabel(mode: string): string {
   }
 }
 
+export function getListingLifecycle(listing: Listing, nowMs = Date.now()) {
+  const reservedMs = listing.reservedAt
+    ? new Date(listing.reservedAt).getTime()
+    : null;
+  const soldMs = listing.soldAt ? new Date(listing.soldAt).getTime() : null;
+
+  if (listing.status === "Unavailable") {
+    const finalizedAtMs = soldMs ?? reservedMs;
+    const hideFromHomepage = Boolean(
+      finalizedAtMs !== null &&
+        nowMs - finalizedAtMs >= SOLD_HOMEPAGE_GRACE_MS
+    );
+
+    return {
+      effectiveStatus: "Unavailable" as const,
+      remainingHoldMs: 0,
+      canReverse: false,
+      hideFromHomepage,
+    };
+  }
+
+  if (listing.status === "Reserved" && reservedMs !== null) {
+    const autoFinalizedAtMs = reservedMs + RESERVATION_HOLD_MS;
+    if (nowMs >= autoFinalizedAtMs) {
+      return {
+        effectiveStatus: "Unavailable" as const,
+        remainingHoldMs: 0,
+        canReverse: false,
+        hideFromHomepage: nowMs - autoFinalizedAtMs >= SOLD_HOMEPAGE_GRACE_MS,
+      };
+    }
+
+    return {
+      effectiveStatus: "Reserved" as const,
+      remainingHoldMs: autoFinalizedAtMs - nowMs,
+      canReverse: true,
+      hideFromHomepage: false,
+    };
+  }
+
+  return {
+    effectiveStatus: "Available" as const,
+    remainingHoldMs: 0,
+    canReverse: false,
+    hideFromHomepage: false,
+  };
+}
+
+export function formatRemainingHold(ms: number): string {
+  if (ms <= 0) return "Expired";
+  const totalMinutes = Math.ceil(ms / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0) {
+    return `${hours}h ${minutes}m left`;
+  }
+  return `${minutes}m left`;
+}
+
 export async function fetchListings(): Promise<Listing[]> {
   const supabase = createClient();
   const { data, error } = await supabase
@@ -229,6 +297,8 @@ export async function createListing(input: {
       image_url: input.imageUrl ?? null,
       bidding: input.bidding,
       status: "Available",
+      reserved_at: null,
+      sold_at: null,
     })
     .select("*")
     .single();
@@ -248,7 +318,9 @@ export async function updateListing(
     price: string;
     contact: string;
     bidding: boolean;
-    status: "Available" | "Unavailable";
+    status: "Available" | "Reserved" | "Unavailable";
+    reserved_at: string | null;
+    sold_at: string | null;
   }>
 ) {
   const supabase = createClient();
@@ -389,6 +461,7 @@ export async function acceptItemRequest(
   ownerContact: string
 ) {
   const supabase = createClient();
+  const nowIso = new Date().toISOString();
 
   if (request.listingId) {
     const { data: alreadyAccepted, error: checkError } = await supabase
@@ -402,7 +475,7 @@ export async function acceptItemRequest(
     if (checkError) throw new Error(checkError.message);
     if (alreadyAccepted && alreadyAccepted.length > 0) {
       throw new Error(
-        "You already accepted another request for this item."
+        "You already accepted another request. Reverse that acceptance first if you want to switch."
       );
     }
   }
@@ -412,25 +485,95 @@ export async function acceptItemRequest(
     .update({
       status: "Accepted",
       owner_contact: ownerContact,
+      accepted_at: nowIso,
     })
     .eq("id", request.id);
 
   if (acceptError) throw new Error(acceptError.message);
 
+  // Reserve the listing for 24h instead of marking it Sold immediately or closing other requests
   if (request.listingId) {
-    // Auto-decline other pending requests and mark listing Unavailable
-    await supabase
-      .from("requests")
-      .update({ status: "Rejected" })
-      .eq("listing_id", request.listingId)
-      .eq("status", "Pending")
-      .neq("id", request.id);
-
-    await supabase
+    const { error: reserveError } = await supabase
       .from("listings")
-      .update({ status: "Unavailable" })
+      .update({
+        status: "Reserved",
+        reserved_at: nowIso,
+        sold_at: null,
+      })
       .eq("id", request.listingId);
+
+    if (reserveError) throw new Error(reserveError.message);
   }
+
+  return nowIso;
+}
+
+export async function reverseAcceptedRequest(request: ItemRequest) {
+  const supabase = createClient();
+
+  const { error: reqError } = await supabase
+    .from("requests")
+    .update({
+      status: "Pending",
+      owner_contact: null,
+      accepted_at: null,
+    })
+    .eq("id", request.id);
+
+  if (reqError) throw new Error(reqError.message);
+
+  if (request.listingId) {
+    const { error: listingError } = await supabase
+      .from("listings")
+      .update({
+        status: "Available",
+        reserved_at: null,
+        sold_at: null,
+      })
+      .eq("id", request.listingId);
+
+    if (listingError) throw new Error(listingError.message);
+  }
+}
+
+export async function confirmListingSold(listingId: string) {
+  const supabase = createClient();
+  const nowIso = new Date().toISOString();
+
+  const { error: listingError } = await supabase
+    .from("listings")
+    .update({
+      status: "Unavailable",
+      sold_at: nowIso,
+    })
+    .eq("id", listingId);
+
+  if (listingError) throw new Error(listingError.message);
+
+  // Now that the item is confirmed sold/completed, close remaining pending requests
+  const { error: closeError } = await supabase
+    .from("requests")
+    .update({ status: "Rejected" })
+    .eq("listing_id", listingId)
+    .eq("status", "Pending");
+
+  if (closeError) throw new Error(closeError.message);
+
+  return nowIso;
+}
+
+export async function reopenListing(listingId: string) {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("listings")
+    .update({
+      status: "Available",
+      reserved_at: null,
+      sold_at: null,
+    })
+    .eq("id", listingId);
+
+  if (error) throw new Error(error.message);
 }
 
 export async function rejectItemRequest(requestId: string) {
@@ -447,8 +590,9 @@ export async function acceptWinningBid(
   listing: Listing,
   winningBid: ListingBid,
   ownerContact: string
-): Promise<ItemRequest> {
+): Promise<{ request: ItemRequest; reservedAt: string }> {
   const supabase = createClient();
+  const nowIso = new Date().toISOString();
 
   const { data: alreadyAccepted, error: checkError } = await supabase
     .from("requests")
@@ -459,7 +603,9 @@ export async function acceptWinningBid(
 
   if (checkError) throw new Error(checkError.message);
   if (alreadyAccepted && alreadyAccepted.length > 0) {
-    throw new Error("This listing already has an accepted request.");
+    throw new Error(
+      "This listing already has an accepted request. Reverse it first to switch."
+    );
   }
 
   const durationLabel =
@@ -485,25 +631,26 @@ export async function acceptWinningBid(
       offer_amount: `Winning Bid: ₹${winningBid.amount}`,
       message: `Your bid of ₹${winningBid.amount} was accepted by ${listing.ownerName}.`,
       status: "Accepted",
+      accepted_at: nowIso,
     })
     .select("*")
     .single();
 
   if (error) throw new Error(error.message);
 
-  // Close competing pending requests and mark listing Unavailable
-  await supabase
-    .from("requests")
-    .update({ status: "Rejected" })
-    .eq("listing_id", listing.id)
-    .eq("status", "Pending");
-
-  await supabase
+  // Reserve the listing for 24h (keeps other requests open until confirmed sold)
+  const { error: reserveError } = await supabase
     .from("listings")
-    .update({ status: "Unavailable" })
+    .update({
+      status: "Reserved",
+      reserved_at: nowIso,
+      sold_at: null,
+    })
     .eq("id", listing.id);
 
-  return mapRequest(data as RequestRow);
+  if (reserveError) throw new Error(reserveError.message);
+
+  return { request: mapRequest(data as RequestRow), reservedAt: nowIso };
 }
 
 export async function cancelItemRequest(requestId: string) {

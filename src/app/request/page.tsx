@@ -10,6 +10,7 @@ import {
   fetchActiveRequestForListing,
   fetchBidsForListing,
   fetchListingById,
+  getListingLifecycle,
   getUnavailableLabel,
 } from "@/lib/marketplace";
 import type { ItemRequest, Listing, ListingBid } from "@/lib/types";
@@ -143,7 +144,9 @@ function RequestPageContent() {
 
   const itemName = listing?.name || itemParam || "Selected item";
   const supportsBidding = Boolean(listing?.bidding);
-  const isUnavailable = listing?.status === "Unavailable";
+  const lifecycle = listing ? getListingLifecycle(listing) : null;
+  const isReserved = lifecycle?.effectiveStatus === "Reserved";
+  const isUnavailable = lifecycle?.effectiveStatus === "Unavailable";
   const isOwnListing = Boolean(user && listing && listing.ownerId === user.id);
   const modeField = getModeFieldConfig(listing?.mode || "Borrow");
 
@@ -325,6 +328,14 @@ function RequestPageContent() {
                 Dashboard
               </Link>
               .
+            </div>
+          )}
+
+          {isReserved && listing && (
+            <div className="mt-5 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
+              ⏳ This item is currently on a 24-hour hold for another student.
+              You can still submit a <strong>backup request</strong> in case the
+              owner reverses that acceptance!
             </div>
           )}
 

@@ -7,6 +7,7 @@ import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
 import {
   fetchAllBids,
   fetchListings,
+  getListingLifecycle,
   getUnavailableLabel,
 } from "@/lib/marketplace";
 import type { Listing, ListingBid } from "@/lib/types";
@@ -91,7 +92,10 @@ export default function Home() {
   }, []);
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filteredItems = listings.filter((item) => {
+  const visibleListings = listings.filter(
+    (item) => !getListingLifecycle(item).hideFromHomepage
+  );
+  const filteredItems = visibleListings.filter((item) => {
     const matchesSearch =
       !normalizedSearch ||
       item.name.toLowerCase().includes(normalizedSearch) ||
@@ -366,7 +370,9 @@ export default function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-9">
             {filteredItems.map((item) => {
               const isOwner = getIsOwner(item);
-              const isUnavailable = item.status === "Unavailable";
+              const lifecycle = getListingLifecycle(item);
+              const isReserved = lifecycle.effectiveStatus === "Reserved";
+              const isUnavailable = lifecycle.effectiveStatus === "Unavailable";
               const itemBids = getBidsForItem(item.id);
               const topBid = itemBids[0];
               const unavailableText = getUnavailableLabel(item.mode);
@@ -398,7 +404,13 @@ export default function Home() {
                       </span>
                     )}
 
-                    {!isUnavailable && item.bidding && (
+                    {isReserved && (
+                      <span className="absolute top-3 left-3 rounded-full bg-amber-500 px-3 py-1 text-[11px] font-bold text-white shadow">
+                        ⏳ Reserved (24h Hold)
+                      </span>
+                    )}
+
+                    {!isUnavailable && !isReserved && item.bidding && (
                       <span className="absolute top-3 left-3 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-900 shadow-sm">
                         {topBid ? `🔨 Top Bid: ₹${topBid.amount}` : "🔨 Auction Open"}
                       </span>
@@ -465,7 +477,9 @@ export default function Home() {
                             href={getRequestHref(item)}
                             className="bg-[var(--accent-primary)] text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition"
                           >
-                            {item.bidding
+                            {isReserved
+                              ? "Backup Request"
+                              : item.bidding
                               ? "Bid / Request"
                               : item.mode === "Sell"
                               ? "Buy"
@@ -673,9 +687,14 @@ export default function Home() {
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   {selectedItem.condition}
                 </span>
-                {selectedItem.status === "Unavailable" && (
+                {getListingLifecycle(selectedItem).effectiveStatus === "Unavailable" && (
                   <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">
                     {getUnavailableLabel(selectedItem.mode)}
+                  </span>
+                )}
+                {getListingLifecycle(selectedItem).effectiveStatus === "Reserved" && (
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                    ⏳ Reserved (24h Hold)
                   </span>
                 )}
               </div>
@@ -724,7 +743,7 @@ export default function Home() {
                   >
                     Manage in Dashboard
                   </Link>
-                ) : selectedItem.status === "Unavailable" ? (
+                ) : getListingLifecycle(selectedItem).effectiveStatus === "Unavailable" ? (
                   <span className="rounded-xl bg-[var(--bg-soft)] px-5 py-3 text-sm font-bold text-[var(--text-muted)]">
                     {getUnavailableLabel(selectedItem.mode)}
                   </span>
@@ -733,7 +752,9 @@ export default function Home() {
                     href={getRequestHref(selectedItem)}
                     className="rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
                   >
-                    {selectedItem.mode === "Sell"
+                    {getListingLifecycle(selectedItem).effectiveStatus === "Reserved"
+                      ? "Send Backup Request"
+                      : selectedItem.mode === "Sell"
                       ? "Send Purchase Request"
                       : "Send Request"}
                   </Link>

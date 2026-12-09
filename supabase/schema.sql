@@ -77,9 +77,16 @@ create table if not exists public.listings (
   contact text not null default '',
   image_url text,
   bidding boolean not null default false,
-  status text not null default 'Available' check (status in ('Available', 'Unavailable')),
+  status text not null default 'Available' check (status in ('Available', 'Reserved', 'Unavailable')),
+  reserved_at timestamptz,
+  sold_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.listings add column if not exists reserved_at timestamptz;
+alter table public.listings add column if not exists sold_at timestamptz;
+alter table public.listings drop constraint if exists listings_status_check;
+alter table public.listings add constraint listings_status_check check (status in ('Available', 'Reserved', 'Unavailable'));
 
 create index if not exists listings_owner_id_idx on public.listings (owner_id);
 create index if not exists listings_created_at_idx on public.listings (created_at desc);
@@ -208,8 +215,11 @@ create table if not exists public.requests (
   offer_amount text,
   message text not null,
   status text not null default 'Pending' check (status in ('Pending', 'Accepted', 'Rejected')),
+  accepted_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.requests add column if not exists accepted_at timestamptz;
 
 create index if not exists requests_owner_id_idx on public.requests (owner_id);
 create index if not exists requests_requester_id_idx on public.requests (requester_id);

@@ -18,7 +18,9 @@ export type Listing = {
   contact: string;
   imageUrl?: string | null;
   bidding: boolean;
-  status: "Available" | "Unavailable";
+  status: "Available" | "Reserved" | "Unavailable";
+  reservedAt?: string | null;
+  soldAt?: string | null;
   createdAt: string;
 };
 
@@ -37,6 +39,7 @@ export type ItemRequest = {
   offerAmount?: string | null;
   message: string;
   status: "Pending" | "Accepted" | "Rejected";
+  acceptedAt?: string | null;
   createdAt: string;
 };
 
