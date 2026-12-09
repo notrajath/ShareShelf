@@ -10,21 +10,23 @@ import {
   getListingLifecycle,
   getUnavailableLabel,
 } from "@/lib/marketplace";
+import { getListingFallbackImage } from "@/lib/categoryVisuals";
 import type { Listing, ListingBid } from "@/lib/types";
 import AuctionBiddingPanel from "@/components/AuctionBiddingPanel";
+import NotificationBell from "@/components/NotificationBell";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import WantedRequestsSection from "@/components/WantedRequestsSection";
 
 const categories = [
-  { name: "All Items", emoji: "✨" },
-  { name: "Books", emoji: "📚" },
-  { name: "Electronics", emoji: "💻" },
-  { name: "Stationery", emoji: "✏️" },
-  { name: "Sports", emoji: "⚽" },
-  { name: "Fashion", emoji: "👕" },
-  { name: "Hostel Essentials", emoji: "🛏️" },
-  { name: "Tools & Equipment", emoji: "🛠️" },
-  { name: "Other", emoji: "🎒" },
+  { name: "All Items", image: "/images/cat-all.jpg" },
+  { name: "Books", image: "/images/cat-books.jpg" },
+  { name: "Electronics", image: "/images/cat-electronics.jpg" },
+  { name: "Stationery", image: "/images/cat-stationery.jpg" },
+  { name: "Sports", image: "/images/cat-sports.jpg" },
+  { name: "Fashion", image: "/images/cat-fashion.jpg" },
+  { name: "Hostel Essentials", image: "/images/cat-hostel.jpg" },
+  { name: "Tools & Equipment", image: "/images/cat-tools.jpg" },
+  { name: "Other", image: "/images/cat-other.jpg" },
 ];
 
 export default function Home() {
@@ -36,6 +38,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All Items");
   const [selectedItem, setSelectedItem] = useState<Listing | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const supabase = createClient();
@@ -91,9 +94,16 @@ export default function Home() {
     };
   }, []);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
   const normalizedSearch = search.trim().toLowerCase();
   const visibleListings = listings.filter(
-    (item) => !getListingLifecycle(item).hideFromHomepage
+    (item) => !getListingLifecycle(item, nowMs).hideFromHomepage
   );
   const filteredItems = visibleListings.filter((item) => {
     const matchesSearch =
@@ -155,6 +165,8 @@ export default function Home() {
 
             {currentUser ? (
               <>
+                <NotificationBell user={currentUser} />
+
                 <Link
                   href="/dashboard"
                   className="cursor-pointer font-semibold text-sm text-[var(--text-main)] hover:text-[var(--accent-highlight)] transition"
@@ -197,13 +209,14 @@ export default function Home() {
         <div className="absolute -right-10 -top-10 w-[300px] h-[300px] border border-white/20 rounded-full" />
         <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/20 to-transparent" />
 
-        <div className="max-w-7xl mx-auto px-6 py-24 md:py-32 relative">
-          <div className="max-w-3xl">
-            <span className="inline-block bg-white/20 border border-white/30 px-5 py-2 rounded-full text-sm font-semibold backdrop-blur-sm">
-              🎓 YOUR CAMPUS. YOUR COMMUNITY.
+        <div className="max-w-7xl mx-auto px-6 py-16 md:py-24 relative grid lg:grid-cols-[1.15fr_0.85fr] gap-10 items-center">
+          <div>
+            <span className="inline-flex items-center gap-2 bg-white/20 border border-white/30 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-emerald-300" />
+              YOUR CAMPUS. YOUR COMMUNITY.
             </span>
 
-            <h1 className="text-5xl md:text-7xl font-black leading-[1.1] tracking-tight mt-8">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-black leading-[1.1] tracking-tight mt-6">
               Find what you need.
               <span
                 className="block mt-2"
@@ -213,32 +226,36 @@ export default function Home() {
               </span>
             </h1>
 
-            <p className="mt-7 text-lg md:text-xl text-white/90 max-w-2xl leading-8">
+            <p className="mt-6 text-base md:text-lg text-white/90 max-w-xl leading-7">
               A student-powered marketplace to borrow, lend,
               exchange and reuse everyday campus essentials.
               Why buy new when someone nearby can share?
             </p>
 
-            <div className="mt-10 flex flex-wrap gap-4">
+            <div className="mt-8 flex flex-wrap gap-4">
               <a
                 href="#browse"
-                className="bg-[var(--accent-primary)] text-white px-8 py-4 rounded-xl font-bold hover:opacity-95 transition shadow-lg"
+                className="bg-[var(--accent-primary)] text-white px-7 py-3.5 rounded-xl font-bold hover:opacity-95 transition shadow-lg"
               >
                 Explore Items →
               </a>
 
               <Link
                 href="/list"
-                className="bg-white/15 border border-white/50 text-white px-8 py-4 rounded-xl font-bold hover:bg-white/25 transition backdrop-blur-sm"
+                className="bg-white/15 border border-white/50 text-white px-7 py-3.5 rounded-xl font-bold hover:bg-white/25 transition backdrop-blur-sm"
               >
                 Start Sharing
               </Link>
             </div>
+          </div>
 
-            <div className="flex flex-wrap gap-8 mt-12 text-sm text-white/90 font-medium">
-              <span>✦ Student community</span>
-              <span>✦ Affordable access</span>
-              <span>✦ Sustainable sharing</span>
+          <div className="relative">
+            <div className="overflow-hidden rounded-3xl border-4 border-white/25 shadow-2xl bg-white/10 backdrop-blur-xs">
+              <img
+                src="/images/hero-campus.jpg"
+                alt="Campus students collaborating and sharing study resources"
+                className="w-full h-64 sm:h-80 lg:h-[360px] object-cover"
+              />
             </div>
           </div>
         </div>
@@ -248,7 +265,16 @@ export default function Home() {
       <section className="max-w-5xl mx-auto px-6 -mt-8 relative z-10">
         <div className="bg-[var(--bg-surface)] p-3 rounded-2xl shadow-xl border border-[var(--border-soft)] flex gap-3">
           <div className="flex items-center pl-4 text-[var(--accent-highlight)] text-xl">
-            ⌕
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              className="h-5 w-5"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
           </div>
 
           <input
@@ -298,14 +324,22 @@ export default function Home() {
                   behavior: "smooth",
                 });
               }}
-              className={`rounded-2xl p-4 text-center border transition hover:-translate-y-1 hover:shadow-md ${
+              className={`group rounded-2xl p-2.5 text-center border transition hover:-translate-y-1 hover:shadow-md cursor-pointer ${
                 activeCategory === category.name
-                  ? "bg-[var(--accent-secondary)] text-white border-[var(--accent-secondary)]"
+                  ? "bg-[var(--accent-secondary)] text-white border-[var(--accent-secondary)] shadow-md"
                   : "bg-[var(--bg-surface)] border-[var(--border-soft)] text-[var(--text-main)] hover:border-[var(--accent-coral)]"
               }`}
             >
-              <div className="text-2xl">{category.emoji}</div>
-              <p className="font-bold mt-2 text-xs leading-snug">{category.name}</p>
+              <div className="overflow-hidden rounded-xl h-16 w-full bg-[var(--bg-soft)]">
+                <img
+                  src={category.image}
+                  alt={category.name}
+                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                />
+              </div>
+              <p className="font-bold mt-2 text-xs leading-snug">
+                {category.name}
+              </p>
             </button>
           ))}
         </div>
@@ -324,7 +358,7 @@ export default function Home() {
             </h2>
 
             <p className="text-[var(--text-muted)] mt-2">
-              Click any item to view details, make an offer, or request it.
+              Click any item to view details, place a bid, or request it.
             </p>
           </div>
 
@@ -349,12 +383,22 @@ export default function Home() {
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="text-center py-16 bg-[var(--bg-surface)] rounded-2xl mt-8 border border-[var(--border-soft)]">
-            <div className="text-5xl">📦</div>
+          <div className="text-center py-12 px-6 bg-[var(--bg-surface)] rounded-3xl mt-8 border border-[var(--border-soft)]">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--bg-soft)] text-[var(--accent-highlight)]">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="h-7 w-7"
+              >
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+              </svg>
+            </div>
             <h3 className="font-bold text-xl mt-4 text-[var(--text-main)]">
               {listings.length === 0 ? "No items shared yet" : "No items found"}
             </h3>
-            <p className="text-[var(--text-muted)] mt-2">
+            <p className="text-[var(--text-muted)] mt-2 text-sm">
               {listings.length === 0
                 ? "Be the first student on campus to share an item!"
                 : "Try another search or category, or post a wanted request below."}
@@ -370,12 +414,14 @@ export default function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-9">
             {filteredItems.map((item) => {
               const isOwner = getIsOwner(item);
-              const lifecycle = getListingLifecycle(item);
+              const lifecycle = getListingLifecycle(item, nowMs);
               const isReserved = lifecycle.effectiveStatus === "Reserved";
               const isUnavailable = lifecycle.effectiveStatus === "Unavailable";
               const itemBids = getBidsForItem(item.id);
               const topBid = itemBids[0];
               const unavailableText = getUnavailableLabel(item.mode);
+              const cardPhoto =
+                item.imageUrl || getListingFallbackImage(item.category);
 
               return (
                 <article
@@ -386,16 +432,18 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setSelectedItem(item)}
-                    className="bg-[var(--bg-soft)] h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer"
+                    className="bg-[var(--bg-soft)] h-48 w-full flex items-center justify-center overflow-hidden relative text-left cursor-pointer group"
                   >
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="text-7xl">📦</div>
+                    <img
+                      src={cardPhoto}
+                      alt={item.name}
+                      className="w-full h-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+
+                    {!item.imageUrl && (
+                      <span className="absolute bottom-2 right-2 rounded-lg bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
+                        {item.category}
+                      </span>
                     )}
 
                     {isUnavailable && (
@@ -504,24 +552,19 @@ export default function Home() {
       {/* BIDDING FEATURE */}
       <section className="max-w-7xl mx-auto px-6 pb-20">
         <div
-          className="rounded-3xl overflow-hidden text-white p-9 md:p-14 relative transition-all duration-300"
+          className="rounded-3xl overflow-hidden text-white p-8 md:p-12 relative transition-all duration-300 grid md:grid-cols-[1.25fr_0.75fr] gap-8 items-center"
           style={{ background: "var(--banner-gradient)" }}
         >
           <div className="absolute -right-10 -bottom-28 w-80 h-80 border border-white/20 rounded-full" />
 
-          <div className="relative max-w-2xl">
-            <span className="text-xs font-black tracking-[0.2em] text-white/90">
-              SOMETHING DIFFERENT
-            </span>
-
-            <h2 className="text-3xl md:text-4xl font-black mt-4">
+          <div className="relative">
+            <h2 className="text-3xl md:text-4xl font-black">
               Got your eye on something?
             </h2>
 
-            <p className="mt-4 text-white/90 leading-7">
-              Make an offer! For items marked <strong>Offers Open</strong>,
-              students can submit their own price or exchange offer right inside
-              the request form.
+            <p className="mt-4 text-white/90 leading-7 max-w-xl">
+              Send a quick request to borrow, exchange, or buy from students
+              nearby — or raise bids on auction listings with one tap.
             </p>
 
             <Link
@@ -530,6 +573,33 @@ export default function Home() {
             >
               Start Sharing →
             </Link>
+          </div>
+
+          <div className="relative rounded-2xl border border-white/25 bg-white/12 p-5 backdrop-blur-md shadow-xl">
+            <div className="flex items-center justify-between text-xs text-white/85 font-semibold">
+              <span>Example Auction Item</span>
+              <span className="rounded-full bg-white/20 px-2.5 py-0.5 font-bold text-white">
+                Active Bids
+              </span>
+            </div>
+            <p className="mt-2 text-lg font-extrabold text-white">
+              Casio Scientific Calculator
+            </p>
+            <div className="mt-3 flex items-baseline justify-between rounded-xl bg-black/20 px-3.5 py-2.5">
+              <span className="text-xs text-white/80">Current Top Bid</span>
+              <span className="text-xl font-black text-white">₹245</span>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <span className="flex-1 rounded-lg bg-white/20 py-1.5 text-center text-xs font-bold text-white">
+                +₹5
+              </span>
+              <span className="flex-1 rounded-lg bg-white/20 py-1.5 text-center text-xs font-bold text-white">
+                +₹10
+              </span>
+              <span className="flex-1 rounded-lg bg-white/20 py-1.5 text-center text-xs font-bold text-white">
+                +₹20
+              </span>
+            </div>
           </div>
         </div>
       </section>
@@ -552,37 +622,45 @@ export default function Home() {
             Three simple steps to make more of what you already have.
           </p>
 
-          <div className="grid md:grid-cols-3 gap-10 mt-14">
+          <div className="grid md:grid-cols-3 gap-8 mt-12">
             {[
               {
-                icon: "🔍",
+                image: "/images/how-discover.jpg",
                 title: "01. Discover",
-                description: "Find resources shared by students on your campus.",
+                description:
+                  "Browse textbooks, electronics, and dorm gear shared by students nearby.",
               },
               {
-                icon: "🤝",
+                image: "/images/how-connect.jpg",
                 title: "02. Connect",
-                description: "Request an item, propose an offer, and chat live.",
+                description:
+                  "Send a request, place a bid, and coordinate pickup directly on campus.",
               },
               {
-                icon: "♻️",
+                image: "/images/how-reuse.jpg",
                 title: "03. Reuse",
-                description: "Share resources, save money and reduce waste.",
+                description:
+                  "Confirm handover on campus, save money, and reduce unnecessary waste.",
               },
             ].map((step) => (
               <div
                 key={step.title}
-                className="bg-[var(--bg-page)] rounded-2xl p-9 border border-[var(--border-soft)]"
+                className="bg-[var(--bg-page)] rounded-2xl overflow-hidden border border-[var(--border-soft)] text-left shadow-sm"
               >
-                <div className="text-5xl">{step.icon}</div>
+                <img
+                  src={step.image}
+                  alt={step.title}
+                  className="h-44 w-full object-cover"
+                />
+                <div className="p-6">
+                  <h3 className="font-black text-xl text-[var(--text-main)]">
+                    {step.title}
+                  </h3>
 
-                <h3 className="font-black text-xl mt-5 text-[var(--text-main)]">
-                  {step.title}
-                </h3>
-
-                <p className="text-[var(--text-muted)] mt-3 leading-7">
-                  {step.description}
-                </p>
+                  <p className="text-[var(--text-muted)] mt-2 text-sm leading-6">
+                    {step.description}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
@@ -656,15 +734,14 @@ export default function Home() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[var(--bg-soft)] relative flex h-52 items-center justify-center overflow-hidden">
-              {selectedItem.imageUrl ? (
-                <img
-                  src={selectedItem.imageUrl}
-                  alt={selectedItem.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="text-8xl">📦</div>
-              )}
+              <img
+                src={
+                  selectedItem.imageUrl ||
+                  getListingFallbackImage(selectedItem.category)
+                }
+                alt={selectedItem.name}
+                className="h-full w-full object-cover"
+              />
 
               <button
                 type="button"
@@ -687,12 +764,14 @@ export default function Home() {
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   {selectedItem.condition}
                 </span>
-                {getListingLifecycle(selectedItem).effectiveStatus === "Unavailable" && (
+                {getListingLifecycle(selectedItem, nowMs).effectiveStatus ===
+                  "Unavailable" && (
                   <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">
                     {getUnavailableLabel(selectedItem.mode)}
                   </span>
                 )}
-                {getListingLifecycle(selectedItem).effectiveStatus === "Reserved" && (
+                {getListingLifecycle(selectedItem, nowMs).effectiveStatus ===
+                  "Reserved" && (
                   <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                     ⏳ Reserved (24h Hold)
                   </span>
@@ -743,7 +822,8 @@ export default function Home() {
                   >
                     Manage in Dashboard
                   </Link>
-                ) : getListingLifecycle(selectedItem).effectiveStatus === "Unavailable" ? (
+                ) : getListingLifecycle(selectedItem, nowMs).effectiveStatus ===
+                  "Unavailable" ? (
                   <span className="rounded-xl bg-[var(--bg-soft)] px-5 py-3 text-sm font-bold text-[var(--text-muted)]">
                     {getUnavailableLabel(selectedItem.mode)}
                   </span>
@@ -752,7 +832,8 @@ export default function Home() {
                     href={getRequestHref(selectedItem)}
                     className="rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-bold text-white hover:opacity-90"
                   >
-                    {getListingLifecycle(selectedItem).effectiveStatus === "Reserved"
+                    {getListingLifecycle(selectedItem, nowMs).effectiveStatus ===
+                    "Reserved"
                       ? "Send Backup Request"
                       : selectedItem.mode === "Sell"
                       ? "Send Purchase Request"

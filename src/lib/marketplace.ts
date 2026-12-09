@@ -8,7 +8,7 @@ import type {
 } from "@/lib/types";
 
 export const RESERVATION_HOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const SOLD_HOMEPAGE_GRACE_MS = 10 * 60 * 1000; // 10 minutes on homepage after finalized
+export const SOLD_HOMEPAGE_GRACE_MS = 2 * 60 * 1000; // 2 minutes on homepage after confirmed sold/completed
 
 type ListingRow = {
   id: string;
@@ -192,10 +192,10 @@ export function getListingLifecycle(listing: Listing, nowMs = Date.now()) {
 
   if (listing.status === "Unavailable") {
     const finalizedAtMs = soldMs ?? reservedMs;
-    const hideFromHomepage = Boolean(
-      finalizedAtMs !== null &&
-        nowMs - finalizedAtMs >= SOLD_HOMEPAGE_GRACE_MS
-    );
+    const hideFromHomepage =
+      finalizedAtMs === null
+        ? true
+        : nowMs - finalizedAtMs >= SOLD_HOMEPAGE_GRACE_MS;
 
     return {
       effectiveStatus: "Unavailable" as const,
@@ -672,6 +672,21 @@ export async function fetchRequestMessages(
     .select("*")
     .eq("request_id", requestId)
     .order("created_at", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return (data as MessageRow[]).map(mapMessage);
+}
+
+export async function fetchIncomingMessagesForUser(
+  userId: string
+): Promise<RequestMessage[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("request_messages")
+    .select("*")
+    .neq("sender_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(20);
 
   if (error) throw new Error(error.message);
   return (data as MessageRow[]).map(mapMessage);

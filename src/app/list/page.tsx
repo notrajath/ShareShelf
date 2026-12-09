@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuthUser } from "@/lib/useAuthUser";
 import { createListing } from "@/lib/marketplace";
 import { uploadListingImage } from "@/lib/storage";
+import { getListingFallbackImage } from "@/lib/categoryVisuals";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const VALID_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
@@ -390,15 +391,14 @@ function ListItemFormContent() {
 
             <div className="p-5">
               <div className="h-56 bg-[var(--bg-soft)] rounded-2xl flex items-center justify-center overflow-hidden">
-                {imagePreview ? (
-                  <img
-                    src={imagePreview}
-                    alt={itemName || "Preview"}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="text-6xl">📦</div>
-                )}
+                <img
+                  src={
+                    imagePreview ||
+                    getListingFallbackImage(category || "Other")
+                  }
+                  alt={itemName || "Preview"}
+                  className="w-full h-full object-cover"
+                />
               </div>
 
               <span className="inline-block mt-4 bg-[var(--bg-soft)] text-[var(--text-main)] text-xs font-bold px-3 py-1 rounded-full">

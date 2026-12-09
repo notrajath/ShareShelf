@@ -6,6 +6,7 @@ import {
   fetchRequestMessages,
   sendRequestMessage,
 } from "@/lib/marketplace";
+import { markNotificationKeysRead } from "@/lib/notifications";
 import type { AuthUser, RequestMessage } from "@/lib/types";
 
 type RequestChatPanelProps = {
@@ -30,7 +31,13 @@ export default function RequestChatPanel({
     async function load() {
       try {
         const rows = await fetchRequestMessages(requestId);
-        if (active) setMessages(rows);
+        if (active) {
+          setMessages(rows);
+          const incomingKeys = rows
+            .filter((msg) => msg.senderId !== currentUser.id)
+            .map((msg) => `msg:${msg.id}`);
+          markNotificationKeysRead(currentUser.id, incomingKeys);
+        }
       } catch (err) {
         if (active) {
           setError(
@@ -64,7 +71,7 @@ export default function RequestChatPanel({
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [requestId]);
+  }, [requestId, currentUser.id]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();

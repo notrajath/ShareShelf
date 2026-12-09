@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOutUser, useAuthUser } from "@/lib/useAuthUser";
+import { getListingFallbackImage } from "@/lib/categoryVisuals";
 import {
   acceptItemRequest,
   acceptWinningBid,
@@ -32,6 +33,8 @@ import type {
   WantedRequest,
 } from "@/lib/types";
 import RequestChatPanel from "@/components/RequestChatPanel";
+import NotificationBell from "@/components/NotificationBell";
+import { markNotificationKeysRead } from "@/lib/notifications";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 type DashboardTab =
@@ -41,6 +44,15 @@ type DashboardTab =
   | "My Requests"
   | "My Wanted"
   | "Profile";
+
+const VALID_TABS: DashboardTab[] = [
+  "Overview",
+  "My Listings",
+  "Requests Received",
+  "My Requests",
+  "My Wanted",
+  "Profile",
+];
 
 const LISTING_CATEGORIES = [
   "Books",
@@ -56,9 +68,15 @@ const LISTING_CATEGORIES = [
 const LISTING_CONDITIONS = ["Brand New", "Like New", "Good", "Fair"];
 const LISTING_MODES = ["Borrow", "Rent", "Sell", "Exchange", "Giveaway"];
 
-export default function Dashboard() {
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuthUser();
+
+  const searchKey = searchParams.toString();
+  const paramTab = searchParams.get("tab") as DashboardTab | null;
+  const paramRequestId = searchParams.get("requestId");
+  const paramOpenChat = searchParams.get("chat") === "1";
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [bids, setBids] = useState<ListingBid[]>([]);
@@ -67,8 +85,22 @@ export default function Dashboard() {
   const [loadingData, setLoadingData] = useState(true);
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
-  const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
+  const [tabSelection, setTabSelection] = useState<{
+    key: string;
+    tab: DashboardTab;
+  } | null>(null);
   const [openChatIds, setOpenChatIds] = useState<Record<string, boolean>>({});
+
+  const activeTab: DashboardTab =
+    tabSelection && tabSelection.key === searchKey
+      ? tabSelection.tab
+      : paramTab && VALID_TABS.includes(paramTab)
+      ? paramTab
+      : "Overview";
+
+  function setActiveTab(tab: DashboardTab) {
+    setTabSelection({ key: searchKey, tab });
+  }
 
   // Edit listing modal state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -102,6 +134,13 @@ export default function Dashboard() {
         setBids(allBids);
         setRequests(myReqs);
         setWantedRequests(allWanted);
+        if (paramRequestId && !paramOpenChat && user) {
+          markNotificationKeysRead(user.id, [
+            `req:${paramRequestId}:Pending`,
+            `req:${paramRequestId}:Accepted`,
+            `req:${paramRequestId}:Rejected`,
+          ]);
+        }
       } catch (err) {
         if (active) {
           setActionError(
@@ -145,7 +184,7 @@ export default function Dashboard() {
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, paramRequestId, paramOpenChat]);
 
   if (authLoading) {
     return (
@@ -207,11 +246,23 @@ export default function Dashboard() {
     (request) => request.status === "Open"
   ).length;
 
+  function isChatOpen(requestId: string) {
+    if (Object.prototype.hasOwnProperty.call(openChatIds, requestId)) {
+      return openChatIds[requestId];
+    }
+    return Boolean(paramOpenChat && paramRequestId === requestId);
+  }
+
   function toggleChat(requestId: string) {
-    setOpenChatIds((prev) => ({
-      ...prev,
-      [requestId]: !prev[requestId],
-    }));
+    setOpenChatIds((prev) => {
+      const current = Object.prototype.hasOwnProperty.call(prev, requestId)
+        ? prev[requestId]
+        : Boolean(paramOpenChat && paramRequestId === requestId);
+      return {
+        ...prev,
+        [requestId]: !current,
+      };
+    });
   }
 
   async function handleStatusChange(
@@ -220,6 +271,9 @@ export default function Dashboard() {
   ) {
     setActionError("");
     setActionNotice("");
+    if (user) {
+      markNotificationKeysRead(user.id, [`req:${request.id}:Pending`]);
+    }
     try {
       if (status === "Accepted") {
         const matchedListing = listings.find((l) => l.id === request.listingId);
@@ -531,6 +585,8 @@ export default function Dashboard() {
             >
               Browse Items
             </Link>
+
+            <NotificationBell user={user} />
 
             <ThemeSwitcher />
 
@@ -848,17 +904,11 @@ export default function Dashboard() {
                             key={item.id}
                             className="overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] shadow-sm flex flex-col"
                           >
-                            {item.imageUrl ? (
-                              <img
-                                src={item.imageUrl}
-                                alt={item.name}
-                                className="h-48 w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-48 items-center justify-center bg-[var(--bg-soft)] text-5xl">
-                                📦
-                              </div>
-                            )}
+                            <img
+                              src={item.imageUrl || getListingFallbackImage(item.category)}
+                              alt={item.name}
+                              className="h-48 w-full object-cover"
+                            />
 
                             <div className="p-5 flex-1 flex flex-col">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1021,10 +1071,17 @@ export default function Dashboard() {
                           matchedListing?.mode || "Borrow"
                         );
 
+                        const isHighlighted = paramRequestId === request.id;
+
                         return (
                           <div
                             key={request.id}
-                            className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm sm:p-6"
+                            id={`request-${request.id}`}
+                            className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm sm:p-6 transition ${
+                              isHighlighted
+                                ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
+                                : "border-[var(--border-soft)]"
+                            }`}
                           >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div>
@@ -1170,13 +1227,13 @@ export default function Dashboard() {
                                 onClick={() => toggleChat(request.id)}
                                 className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2.5 text-sm font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                               >
-                                {openChatIds[request.id]
+                                {isChatOpen(request.id)
                                   ? "Hide Chat"
                                   : "💬 Open Chat"}
                               </button>
                             </div>
 
-                            {openChatIds[request.id] && (
+                            {isChatOpen(request.id) && (
                               <RequestChatPanel
                                 requestId={request.id}
                                 currentUser={user}
@@ -1234,10 +1291,17 @@ export default function Dashboard() {
                             ? "Exchange"
                             : "Duration";
 
+                        const isHighlighted = paramRequestId === request.id;
+
                         return (
                         <div
                           key={request.id}
-                          className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-5 shadow-sm"
+                          id={`request-${request.id}`}
+                          className={`rounded-2xl border bg-[var(--bg-card)] p-5 shadow-sm transition ${
+                            isHighlighted
+                              ? "border-[var(--accent-highlight)] ring-2 ring-[var(--accent-highlight)]/40"
+                              : "border-[var(--border-soft)]"
+                          }`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
@@ -1322,13 +1386,13 @@ export default function Dashboard() {
                               onClick={() => toggleChat(request.id)}
                               className="rounded-xl border border-[var(--border-input)] bg-[var(--bg-page-alt)] px-4 py-2 text-xs font-bold text-[var(--text-main)] transition hover:bg-[var(--bg-soft)]"
                             >
-                              {openChatIds[request.id]
+                              {isChatOpen(request.id)
                                 ? "Hide Chat"
                                 : "💬 Chat with Owner"}
                             </button>
                           </div>
 
-                          {openChatIds[request.id] && (
+                          {isChatOpen(request.id) && (
                             <RequestChatPanel
                               requestId={request.id}
                               currentUser={user}
@@ -1705,5 +1769,19 @@ export default function Dashboard() {
         </div>
       )}
     </main>
+  );
+}
+
+export default function Dashboard() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[var(--bg-page-alt)] text-[var(--text-main)] flex items-center justify-center p-6 font-bold">
+          Loading your ShareShelf dashboard...
+        </main>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }
