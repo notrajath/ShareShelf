@@ -773,7 +773,7 @@ function DashboardContent() {
   return (
     <main className="min-h-screen bg-[var(--bg-page-alt)] text-[var(--text-main)] transition-colors duration-300">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-soft)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[var(--border-soft)] bg-[var(--bg-surface)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-4">
           <Link href="/" className="flex items-center gap-2 shrink-0">
             <span className="text-2xl">🌷</span>

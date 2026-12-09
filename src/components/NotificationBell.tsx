@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -121,10 +122,27 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
     loadReadNotificationKeys(user.id)
   );
   const [liveToast, setLiveToast] = useState<AppNotification | null>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const seenKeysRef = useRef<Set<string> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const updateDropdownPosition = useCallback(() => {
+    if (!containerRef.current || typeof document === "undefined") return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    const width = Math.min(384, vw - 24);
+    const left = Math.max(12, Math.min(rect.right - width, vw - width - 12));
+    const top = Math.max(12, Math.min(rect.bottom + 8, vh - 120));
+    setDropdownStyle({ top, left, width });
+  }, []);
 
   const showToast = useCallback((notif: AppNotification) => {
     setLiveToast(notif);
@@ -214,10 +232,10 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      const inButton = Boolean(containerRef.current?.contains(target));
+      const inDropdown = Boolean(dropdownRef.current?.contains(target));
+      if (!inButton && !inDropdown) {
         setOpen(false);
       }
     }
@@ -230,15 +248,23 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
       setReadKeys(loadReadNotificationKeys(user.id));
     }
 
+    function handleViewportChange() {
+      if (open) updateDropdownPosition();
+    }
+
     document.addEventListener("mousedown", handleOutsideClick);
     document.addEventListener("keydown", handleKeyDown);
     window.addEventListener("shareshelf-notifs-updated", handleNotifsUpdated);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("shareshelf-notifs-updated", handleNotifsUpdated);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
     };
-  }, [user.id]);
+  }, [user.id, open, updateDropdownPosition]);
 
   const unreadNotifications = notifications.filter(
     (n) => !readKeys.includes(n.key)
@@ -271,7 +297,10 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
       <div ref={containerRef} className="relative">
         <button
           type="button"
-          onClick={() => setOpen((prev) => !prev)}
+          onClick={() => {
+            if (!open) updateDropdownPosition();
+            setOpen((prev) => !prev);
+          }}
           aria-label={`Notifications (${unreadCount} unread)`}
           aria-expanded={open}
           className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] text-[var(--text-main)] shadow-xs transition hover:border-[var(--accent-highlight)] cursor-pointer"
@@ -299,8 +328,21 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
           )}
         </button>
 
-        {open && (
-          <div className="fixed left-3 right-3 top-16 ml-auto max-w-sm lg:max-w-none lg:absolute lg:inset-auto lg:right-0 lg:top-full lg:mt-2 lg:w-96 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-3 shadow-2xl z-50">
+      </div>
+
+      {open &&
+        dropdownStyle &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            style={{
+              top: `${dropdownStyle.top}px`,
+              left: `${dropdownStyle.left}px`,
+              width: `${dropdownStyle.width}px`,
+            }}
+            className="fixed rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-3 shadow-2xl z-[70]"
+          >
             <div className="flex items-center justify-between border-b border-[var(--border-soft)] pb-2.5 px-1">
               <div>
                 <p className="text-xs font-black uppercase tracking-wider text-[var(--text-accent)]">
@@ -368,56 +410,59 @@ export default function NotificationBell({ user }: { user: AuthUser }) {
                 Open Full Dashboard →
               </Link>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
-      </div>
 
       {/* LIVE POPUP TOAST NOTIFICATION */}
-      {liveToast && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 w-80 sm:w-96 rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4 shadow-2xl"
-        >
-          <div className="flex items-start gap-3">
-            <span className="mt-1 flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-black uppercase tracking-wider text-red-600">
-                New Notification
-              </p>
-              <p className="mt-0.5 text-sm font-extrabold text-[var(--text-main)]">
-                {liveToast.title}
-              </p>
-              <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-2">
-                {liveToast.subtitle}
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleOpenNotification(liveToast)}
-                  className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 cursor-pointer"
-                >
-                  Go to Request →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLiveToast(null)}
-                  className="rounded-lg border border-[var(--border-input)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-muted)] hover:bg-[var(--bg-soft)] cursor-pointer"
-                >
-                  Dismiss
-                </button>
+      {liveToast &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="status"
+            className="fixed bottom-5 left-3 right-3 sm:left-auto sm:right-5 sm:w-96 z-[70] rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-card)] p-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-1 flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-600 animate-pulse" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wider text-red-600">
+                  New Notification
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold text-[var(--text-main)]">
+                  {liveToast.title}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-2">
+                  {liveToast.subtitle}
+                </p>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenNotification(liveToast)}
+                    className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 cursor-pointer"
+                  >
+                    Go to Request →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLiveToast(null)}
+                    className="rounded-lg border border-[var(--border-input)] px-2.5 py-1.5 text-xs font-bold text-[var(--text-muted)] hover:bg-[var(--bg-soft)] cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setLiveToast(null)}
+                aria-label="Close popup notification"
+                className="text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setLiveToast(null)}
-              aria-label="Close popup notification"
-              className="text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
