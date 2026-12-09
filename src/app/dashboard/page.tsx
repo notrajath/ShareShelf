@@ -20,6 +20,7 @@ import {
   formatRemainingHold,
   getListingLifecycle,
   getUnavailableLabel,
+  getUniqueBidderBids,
   rejectItemRequest,
   removeListing,
   removeWantedRequest,
@@ -119,6 +120,7 @@ function DashboardContent() {
   const [editPrice, setEditPrice] = useState("");
   const [editContact, setEditContact] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editQuantity, setEditQuantity] = useState("1");
   const [editBidding, setEditBidding] = useState(false);
 
   useEffect(() => {
@@ -459,23 +461,45 @@ function DashboardContent() {
     setActionError("");
     setActionNotice("");
     try {
-      const soldAt = await confirmListingSold(listing.id);
-      setListings((prev) =>
-        prev.map((l) =>
-          l.id === listing.id ? { ...l, status: "Unavailable", soldAt } : l
-        )
+      const { soldAt, remainingQuantity } = await confirmListingSold(
+        listing.id,
+        listing.quantity
       );
-      setRequests((prev) =>
-        prev.map((r) =>
-          r.listingId === listing.id && r.status === "Pending"
-            ? { ...r, status: "Rejected" }
-            : r
-        )
-      );
-      const label = getUnavailableLabel(listing.mode);
-      setActionNotice(
-        `"${listing.name}" is now confirmed ${label}. It will stay visible on the homepage for a few minutes and then hide automatically.`
-      );
+      if (remainingQuantity > 0) {
+        setListings((prev) =>
+          prev.map((l) =>
+            l.id === listing.id
+              ? {
+                  ...l,
+                  quantity: remainingQuantity,
+                  status: "Available",
+                  reservedAt: null,
+                  soldAt: null,
+                }
+              : l
+          )
+        );
+        setActionNotice(
+          `Confirmed handover for 1 unit of "${listing.name}". ${remainingQuantity} unit${remainingQuantity === 1 ? "" : "s"} still available.`
+        );
+      } else {
+        setListings((prev) =>
+          prev.map((l) =>
+            l.id === listing.id ? { ...l, status: "Unavailable", soldAt } : l
+          )
+        );
+        setRequests((prev) =>
+          prev.map((r) =>
+            r.listingId === listing.id && r.status === "Pending"
+              ? { ...r, status: "Rejected" }
+              : r
+          )
+        );
+        const label = getUnavailableLabel(listing.mode);
+        setActionNotice(
+          `"${listing.name}" is now confirmed ${label}. It will stay visible on the homepage for a few minutes and then hide automatically.`
+        );
+      }
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to confirm handover."
@@ -560,10 +584,17 @@ function DashboardContent() {
     setActionNotice("");
     try {
       if (lifecycle.effectiveStatus === "Available") {
-        const soldAt = await confirmListingSold(item.id);
+        const { soldAt, remainingQuantity } = await confirmListingSold(
+          item.id,
+          item.quantity
+        );
         setListings((prev) =>
           prev.map((l) =>
-            l.id === item.id ? { ...l, status: "Unavailable", soldAt } : l
+            l.id === item.id
+              ? remainingQuantity > 0
+                ? { ...l, quantity: remainingQuantity, status: "Available", reservedAt: null, soldAt: null }
+                : { ...l, status: "Unavailable", soldAt }
+              : l
           )
         );
       } else {
@@ -616,6 +647,7 @@ function DashboardContent() {
     setEditPrice(item.price || "");
     setEditContact(item.contact || "");
     setEditDescription(item.description || "");
+    setEditQuantity(String(item.quantity || 1));
     setEditBidding(Boolean(item.bidding));
   }
 
@@ -631,6 +663,7 @@ function DashboardContent() {
       price: editPrice.trim() || "Price negotiable",
       contact: editContact.trim(),
       description: editDescription.trim(),
+      quantity: Math.max(1, Math.floor(Number(editQuantity) || 1)),
       bidding: editBidding,
     };
 
@@ -1060,8 +1093,8 @@ function DashboardContent() {
                           lifecycle.effectiveStatus === "Available";
                         const isReserved =
                           lifecycle.effectiveStatus === "Reserved";
-                        const itemBids = bids.filter(
-                          (b) => b.listingId === item.id
+                        const itemBids = getUniqueBidderBids(
+                          bids.filter((b) => b.listingId === item.id)
                         );
                         const topBid = itemBids[0];
                         const hasAccepted = requests.some(
@@ -1097,6 +1130,7 @@ function DashboardContent() {
 
                               <p className="mt-1 text-sm font-bold text-[var(--text-accent)]">
                                 {item.price || "Available"}
+                                {item.quantity > 1 && ` · Qty: ${item.quantity}`}
                                 {item.bidding && " · Auction Open"}
                               </p>
 
@@ -1105,7 +1139,7 @@ function DashboardContent() {
                                   <p className="font-bold">
                                     🏆 Top Bid: ₹{topBid.amount} by{" "}
                                     {topBid.bidderName} ({itemBids.length}{" "}
-                                    {itemBids.length === 1 ? "bid" : "bids"})
+                                    {itemBids.length === 1 ? "bidder" : "bidders"})
                                   </p>
                                   {isAvailable && !hasAccepted && (
                                     <button
@@ -1227,12 +1261,12 @@ function DashboardContent() {
                             : null;
                           const listingAlreadyAccepted = Boolean(
                             request.listingId &&
-                              requests.some(
+                              requests.filter(
                                 (r) =>
                                   r.listingId === request.listingId &&
                                   r.status === "Accepted" &&
                                   r.id !== request.id
-                              )
+                              ).length >= (matchedListing?.quantity ?? 1)
                           );
                           const detailLabel =
                             matchedListing?.mode === "Sell"
@@ -2198,16 +2232,33 @@ function DashboardContent() {
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-bold">
-                  Contact Information
-                </label>
-                <input
-                  value={editContact}
-                  onChange={(e) => setEditContact(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Quantity Available
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={editQuantity}
+                    onChange={(e) => setEditQuantity(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold">
+                    Contact Information
+                  </label>
+                  <input
+                    value={editContact}
+                    onChange={(e) => setEditContact(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3.5 py-2.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
+                  />
+                </div>
               </div>
 
               <div>

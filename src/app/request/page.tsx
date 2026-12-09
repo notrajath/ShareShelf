@@ -12,6 +12,7 @@ import {
   fetchListingById,
   getListingLifecycle,
   getUnavailableLabel,
+  parseBasePrice,
 } from "@/lib/marketplace";
 import type { ItemRequest, Listing, ListingBid } from "@/lib/types";
 import AuctionBiddingPanel from "@/components/AuctionBiddingPanel";
@@ -64,6 +65,7 @@ function RequestPageContent() {
   );
   const [loadingListing, setLoadingListing] = useState(Boolean(listingIdParam));
   const [durationOrNote, setDurationOrNote] = useState("");
+  const [rentalDays, setRentalDays] = useState("1");
   const [offerAmount, setOfferAmount] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -148,6 +150,11 @@ function RequestPageContent() {
   const isReserved = lifecycle?.effectiveStatus === "Reserved";
   const isUnavailable = lifecycle?.effectiveStatus === "Unavailable";
   const isOwnListing = Boolean(user && listing && listing.ownerId === user.id);
+  const isPerDayRent = Boolean(
+    listing?.mode === "Rent" && /\/\s*day/i.test(listing.price)
+  );
+  const perDayRate = listing ? parseBasePrice(listing.price) : 0;
+  const parsedRentalDays = Math.max(1, Math.floor(Number(rentalDays) || 1));
   const modeField = getModeFieldConfig(listing?.mode || "Borrow");
 
   async function handleSubmit(e: React.FormEvent) {
@@ -185,8 +192,14 @@ function RequestPageContent() {
       return;
     }
 
-    const finalDuration = durationOrNote.trim() || modeField.defaultValue;
-    if (modeField.required && !finalDuration) {
+    const finalDuration = isPerDayRent
+      ? perDayRate > 0
+        ? `${parsedRentalDays} ${
+            parsedRentalDays === 1 ? "day" : "days"
+          } (Est. ₹${parsedRentalDays * perDayRate})`
+        : `${parsedRentalDays} ${parsedRentalDays === 1 ? "day" : "days"}`
+      : durationOrNote.trim() || modeField.defaultValue;
+    if (!isPerDayRent && modeField.required && !finalDuration) {
       setError(`Please fill in: ${modeField.label}`);
       return;
     }
@@ -293,7 +306,8 @@ function RequestPageContent() {
             {listing ? (
               <p className="text-sm text-[var(--text-muted)] mt-1">
                 Listed by <strong>{listing.ownerName}</strong> ({listing.mode} ·{" "}
-                {listing.price})
+                {listing.price}
+                {listing.quantity > 1 ? ` · ${listing.quantity} available` : ""})
               </p>
             ) : !loadingListing ? (
               <p className="text-xs text-red-700 mt-1">
@@ -372,20 +386,63 @@ function RequestPageContent() {
           )}
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
-            <div>
-              <label className="block font-bold mb-2">
-                {modeField.label}
-                {modeField.required ? " *" : " (optional)"}
-              </label>
+            {isPerDayRent ? (
+              <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-warm-tint)] p-4 space-y-3">
+                <label className="block font-bold text-sm text-[var(--text-main)]">
+                  Number of Days to Rent *
+                </label>
 
-              <input
-                value={durationOrNote}
-                onChange={(e) => setDurationOrNote(e.target.value)}
-                required={modeField.required}
-                placeholder={modeField.placeholder}
-                className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
-              />
-            </div>
+                <div className="flex flex-wrap gap-2">
+                  {[1, 3, 7].map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setRentalDays(String(days))}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                        parsedRentalDays === days
+                          ? "bg-[var(--accent-primary)] text-white"
+                          : "border border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-main)]"
+                      }`}
+                    >
+                      {days} {days === 1 ? "day" : "days"}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={rentalDays}
+                    onChange={(e) => setRentalDays(e.target.value)}
+                    aria-label="Number of rental days"
+                    className="w-24 rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-3 py-2 text-xs font-bold text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
+                  />
+                </div>
+
+                {perDayRate > 0 && (
+                  <p className="text-sm font-extrabold text-[var(--text-accent)]">
+                    Estimated Total: ₹{parsedRentalDays * perDayRate}{" "}
+                    <span className="text-xs font-semibold text-[var(--text-muted)]">
+                      ({parsedRentalDays} × ₹{perDayRate}/day)
+                    </span>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label className="block font-bold mb-2">
+                  {modeField.label}
+                  {modeField.required ? " *" : " (optional)"}
+                </label>
+
+                <input
+                  value={durationOrNote}
+                  onChange={(e) => setDurationOrNote(e.target.value)}
+                  required={modeField.required}
+                  placeholder={modeField.placeholder}
+                  className="w-full rounded-xl border border-[var(--border-input)] bg-[var(--bg-card)] px-4 py-3 text-[var(--text-strong)] outline-none focus:border-[var(--accent-highlight)]"
+                />
+              </div>
+            )}
 
             {supportsBidding && (
               <div>

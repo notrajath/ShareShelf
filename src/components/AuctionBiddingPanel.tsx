@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   getListingLifecycle,
+  getUniqueBidderBids,
   parseBasePrice,
   placeBid,
 } from "@/lib/marketplace";
@@ -22,7 +23,8 @@ export default function AuctionBiddingPanel({
   bids,
   onBidPlaced,
 }: AuctionBiddingPanelProps) {
-  const highestBid = bids.length > 0 ? bids[0] : null;
+  const uniqueBids = getUniqueBidderBids(bids);
+  const highestBid = uniqueBids.length > 0 ? uniqueBids[0] : null;
   const basePrice = parseBasePrice(listing.price);
   const referenceAmount = highestBid ? highestBid.amount : basePrice;
   const minAllowed = highestBid
@@ -117,7 +119,7 @@ export default function AuctionBiddingPanel({
         </div>
 
         <span className="rounded-full bg-[var(--bg-card)] px-3 py-1 text-xs font-bold text-[var(--text-main)] border border-[var(--border-soft)]">
-          {bids.length} {bids.length === 1 ? "bid" : "bids"}
+          {uniqueBids.length} {uniqueBids.length === 1 ? "bidder" : "bidders"}
         </span>
       </div>
 
@@ -197,19 +199,19 @@ export default function AuctionBiddingPanel({
         </p>
       )}
 
-      {bids.length > 0 && (
+      {uniqueBids.length > 0 && (
         <div className="mt-4 border-t border-[var(--border-soft)] pt-3">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Recent Bids
+            Top Bidders (Unique Highest Bids)
           </p>
-          <div className="mt-2 space-y-1.5 max-h-32 overflow-y-auto">
-            {bids.slice(0, 5).map((bid, index) => (
+          <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto">
+            {uniqueBids.slice(0, 8).map((bid, index) => (
               <div
-                key={bid.id}
+                key={bid.bidderId}
                 className="flex items-center justify-between rounded-lg bg-[var(--bg-card)] px-3 py-1.5 text-xs"
               >
                 <span className="font-semibold text-[var(--text-main)]">
-                  {index === 0 ? "🏆 " : ""}
+                  {index === 0 ? "🏆 " : `${index + 1}. `}
                   {bid.bidderName}
                 </span>
                 <span className="font-black text-[var(--text-accent)]">

@@ -9,6 +9,7 @@ import {
   fetchListings,
   getListingLifecycle,
   getUnavailableLabel,
+  getUniqueBidderBids,
 } from "@/lib/marketplace";
 import { getListingFallbackImage } from "@/lib/categoryVisuals";
 import type { Listing, ListingBid } from "@/lib/types";
@@ -130,7 +131,9 @@ export default function Home() {
   }
 
   function getBidsForItem(listingId: string) {
-    return bids.filter((bid) => bid.listingId === listingId);
+    return getUniqueBidderBids(
+      bids.filter((bid) => bid.listingId === listingId)
+    );
   }
 
   return (
@@ -486,6 +489,7 @@ export default function Home() {
 
                     <p className="text-sm text-[var(--text-muted)] mt-2">
                       {item.condition} · By {item.ownerName}
+                      {item.quantity > 1 ? ` · Qty: ${item.quantity}` : ""}
                     </p>
 
                     <div className="border-t border-[var(--border-soft)] mt-auto pt-4 flex justify-between items-center gap-2">
@@ -764,6 +768,11 @@ export default function Home() {
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                   {selectedItem.condition}
                 </span>
+                {selectedItem.quantity > 1 && (
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                    {selectedItem.quantity} available
+                  </span>
+                )}
                 {getListingLifecycle(selectedItem, nowMs).effectiveStatus ===
                   "Unavailable" && (
                   <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700">

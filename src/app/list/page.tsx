@@ -28,6 +28,8 @@ function ListItemFormContent() {
   const [condition, setCondition] = useState("");
   const [sharingType, setSharingType] = useState(prefillMode);
   const [price, setPrice] = useState("");
+  const [rentBasis, setRentBasis] = useState<"day" | "fixed">("day");
+  const [quantity, setQuantity] = useState("1");
   const [bidding, setBidding] = useState(false);
   const [contact, setContact] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -64,13 +66,19 @@ function ListItemFormContent() {
         imageUrl = await uploadListingImage(imageFile, user.id);
       }
 
+      const isPerDayPrice =
+        sharingType === "Borrow" ||
+        (sharingType === "Rent" && rentBasis === "day");
+
       const formattedPrice = price
-        ? sharingType === "Borrow"
+        ? isPerDayPrice
           ? `₹${price} / day`
           : `₹${price}`
         : sharingType === "Giveaway"
         ? "Free"
         : "Price negotiable";
+
+      const parsedQty = Math.max(1, Math.floor(Number(quantity) || 1));
 
       await createListing({
         ownerId: user.id,
@@ -84,6 +92,7 @@ function ListItemFormContent() {
         price: formattedPrice,
         contact: contact.trim(),
         imageUrl,
+        quantity: parsedQty,
         bidding,
       });
 
@@ -106,6 +115,8 @@ function ListItemFormContent() {
     setCondition("");
     setSharingType("Borrow");
     setPrice("");
+    setRentBasis("day");
+    setQuantity("1");
     setBidding(false);
     setContact("");
     setImageFile(null);
@@ -311,17 +322,75 @@ function ListItemFormContent() {
                   </div>
                 </div>
 
-                {/* PRICE */}
-                <div>
-                  <label className={labelStyle}>Price (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder={sharingType === "Giveaway" ? "Free" : "Enter amount"}
-                    className={inputStyle}
-                  />
+                {/* RENT PRICING BASIS */}
+                {sharingType === "Rent" && (
+                  <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-soft)] p-4">
+                    <label className={labelStyle}>Rent Pricing Basis</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setRentBasis("day")}
+                        className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
+                          rentBasis === "day"
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                            : "border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-strong)]"
+                        }`}
+                      >
+                        Per Day (₹ / day)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRentBasis("fixed")}
+                        className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
+                          rentBasis === "fixed"
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                            : "border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-strong)]"
+                        }`}
+                      >
+                        Fixed Rate (₹)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* PRICE & QUANTITY */}
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelStyle}>
+                      {sharingType === "Rent" && rentBasis === "day"
+                        ? "Rent Rate (₹ per day)"
+                        : "Price (₹)"}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      placeholder={
+                        sharingType === "Giveaway"
+                          ? "Free"
+                          : sharingType === "Rent" && rentBasis === "day"
+                          ? "e.g. 50 per day"
+                          : "Enter amount"
+                      }
+                      className={inputStyle}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelStyle}>
+                      Quantity (optional)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      placeholder="1"
+                      className={inputStyle}
+                    />
+                  </div>
                 </div>
 
                 {/* BIDDING */}
@@ -422,10 +491,23 @@ function ListItemFormContent() {
                 <div className="text-right">
                   <p className="text-xs text-[var(--text-muted)]">Price</p>
                   <p className="font-black text-[var(--text-main)]">
-                    {price ? `₹${price}` : sharingType === "Giveaway" ? "Free" : "Not set"}
+                    {price
+                      ? sharingType === "Borrow" ||
+                        (sharingType === "Rent" && rentBasis === "day")
+                        ? `₹${price} / day`
+                        : `₹${price}`
+                      : sharingType === "Giveaway"
+                      ? "Free"
+                      : "Not set"}
                   </p>
                 </div>
               </div>
+
+              {Number(quantity) > 1 && (
+                <p className="mt-3 text-xs font-bold text-emerald-700">
+                  Quantity available: {Math.floor(Number(quantity))}
+                </p>
+              )}
 
               {bidding && (
                 <div className="mt-4 bg-[var(--bg-warm-tint)] text-[var(--text-main)] p-3 rounded-xl text-sm font-bold">

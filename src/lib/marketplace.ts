@@ -24,6 +24,7 @@ type ListingRow = {
   price: string;
   contact: string;
   image_url: string | null;
+  quantity: number;
   bidding: boolean;
   status: "Available" | "Reserved" | "Unavailable";
   reserved_at: string | null;
@@ -111,6 +112,7 @@ function mapListing(row: ListingRow): Listing {
     price: row.price,
     contact: row.contact,
     imageUrl: row.image_url,
+    quantity: Math.max(1, Number(row.quantity ?? 1)),
     bidding: row.bidding,
     status: row.status,
     reservedAt: row.reserved_at,
@@ -198,6 +200,21 @@ function mapWantedMessage(row: WantedMessageRow): WantedMessage {
 export function parseBasePrice(priceText: string): number {
   const match = priceText.replace(/,/g, "").match(/\d+(\.\d+)?/);
   return match ? Number(match[0]) : 0;
+}
+
+export function getUniqueBidderBids(bids: ListingBid[]): ListingBid[] {
+  const sorted = [...bids].sort((a, b) => {
+    if (b.amount !== a.amount) return b.amount - a.amount;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+  const seenBidders = new Set<string>();
+  const unique: ListingBid[] = [];
+  for (const bid of sorted) {
+    if (seenBidders.has(bid.bidderId)) continue;
+    seenBidders.add(bid.bidderId);
+    unique.push(bid);
+  }
+  return unique;
 }
 
 export function getUnavailableLabel(mode: string): string {
@@ -309,9 +326,11 @@ export async function createListing(input: {
   price: string;
   contact: string;
   imageUrl?: string | null;
+  quantity?: number;
   bidding: boolean;
 }): Promise<Listing> {
   const supabase = createClient();
+  const safeQuantity = Math.max(1, Math.floor(input.quantity ?? 1));
   const { data, error } = await supabase
     .from("listings")
     .insert({
@@ -326,6 +345,7 @@ export async function createListing(input: {
       price: input.price,
       contact: input.contact,
       image_url: input.imageUrl ?? null,
+      quantity: safeQuantity,
       bidding: input.bidding,
       status: "Available",
       reserved_at: null,
@@ -348,6 +368,7 @@ export async function updateListing(
     mode: string;
     price: string;
     contact: string;
+    quantity: number;
     bidding: boolean;
     status: "Available" | "Reserved" | "Unavailable";
     reserved_at: string | null;
@@ -567,9 +588,28 @@ export async function reverseAcceptedRequest(request: ItemRequest) {
   }
 }
 
-export async function confirmListingSold(listingId: string) {
+export async function confirmListingSold(
+  listingId: string,
+  currentQuantity = 1
+): Promise<{ soldAt: string | null; remainingQuantity: number }> {
   const supabase = createClient();
   const nowIso = new Date().toISOString();
+
+  if (currentQuantity > 1) {
+    const nextQty = currentQuantity - 1;
+    const { error: decrementError } = await supabase
+      .from("listings")
+      .update({
+        quantity: nextQty,
+        status: "Available",
+        reserved_at: null,
+        sold_at: null,
+      })
+      .eq("id", listingId);
+
+    if (decrementError) throw new Error(decrementError.message);
+    return { soldAt: null, remainingQuantity: nextQty };
+  }
 
   const { error: listingError } = await supabase
     .from("listings")
@@ -590,7 +630,7 @@ export async function confirmListingSold(listingId: string) {
 
   if (closeError) throw new Error(closeError.message);
 
-  return nowIso;
+  return { soldAt: nowIso, remainingQuantity: 0 };
 }
 
 export async function reopenListing(listingId: string) {

@@ -17,6 +17,7 @@ export type Listing = {
   price: string;
   contact: string;
   imageUrl?: string | null;
+  quantity: number;
   bidding: boolean;
   status: "Available" | "Reserved" | "Unavailable";
   reservedAt?: string | null;

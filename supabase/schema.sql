@@ -76,6 +76,7 @@ create table if not exists public.listings (
   price text not null,
   contact text not null default '',
   image_url text,
+  quantity integer not null default 1 check (quantity >= 1),
   bidding boolean not null default false,
   status text not null default 'Available' check (status in ('Available', 'Reserved', 'Unavailable')),
   reserved_at timestamptz,
@@ -83,6 +84,7 @@ create table if not exists public.listings (
   created_at timestamptz not null default now()
 );
 
+alter table public.listings add column if not exists quantity integer not null default 1;
 alter table public.listings add column if not exists reserved_at timestamptz;
 alter table public.listings add column if not exists sold_at timestamptz;
 alter table public.listings drop constraint if exists listings_status_check;
